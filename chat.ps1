@@ -258,21 +258,6 @@
     }
 
     function Detect-ChatGptInstalled {
-        $wingetPath = Get-WingetPath
-        if (-not [string]::IsNullOrWhiteSpace($wingetPath)) {
-            try {
-                $output = & $wingetPath list --id '9PLM9XGG6VKS' -s 'msstore' 2>&1
-                $exitCode = $LASTEXITCODE
-                if ($exitCode -eq 0) {
-                    $text = ($output | ForEach-Object { [string]$_ }) -join "`n"
-                    if ($text -match '9PLM9XGG6VKS' -or $text -match '(?i)ChatGPT|Codex') {
-                        return $true
-                    }
-                }
-            } catch {
-            }
-        }
-
         try {
             $packages = @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
                 $packageName = [string]$_.Name
@@ -1015,8 +1000,9 @@
 
         $catalogExistedBefore = Test-Path -LiteralPath $catalogPath -PathType Leaf
         $catalogDownloaded = $false
+        Write-Host 'Downloading model catalog...'
         try {
-            Invoke-WebRequest -Uri $catalogUrl -UseBasicParsing -OutFile $catalogPath -ErrorAction Stop | Out-Null
+            Invoke-WebRequest -Uri $catalogUrl -UseBasicParsing -OutFile $catalogPath -TimeoutSec 30 -ErrorAction Stop | Out-Null
             $catalogDownloaded = $true
             Write-Host ('Model catalog downloaded to: ' + $catalogPath)
             [void]$summaryParts.Add('Downloaded the model catalog to ~/.codex/newapi-models.json.')
@@ -1129,11 +1115,13 @@
 
         $setupDryRun = ($env:AIQS_SETUP_DRYRUN -eq '1')
         $forceSetup = ($env:AIQS_SETUP -eq '1')
+        $skipSetupPrompt = ($env:AIQS_SKIP_SETUP_PROMPT -eq '1')
         $runSetup = $false
 
         if ($forceSetup) {
             $runSetup = $true
-        } elseif (-not [Console]::IsInputRedirected) {
+        } elseif (-not $skipSetupPrompt -and -not [Console]::IsInputRedirected) {
+            Write-Host 'Checking for ChatGPT desktop...'
             if (Detect-ChatGptInstalled) {
                 Write-Host 'ChatGPT desktop (Codex) detected.'
             } else {
