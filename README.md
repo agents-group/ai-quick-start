@@ -50,12 +50,15 @@ $env:AIQS_API_KEY='sk-...'; irm https://raw.githubusercontent.com/agents-group/a
 
 ## 启动设置与 /setup
 
-交互式启动时，脚本会检查是否安装了 ChatGPT 桌面端（通过 `winget list --id 9PLM9XGG6VKS -s msstore` 以及名称匹配 `ChatGPT` 或 `Codex` 的 Appx 包）：
+交互式启动时，脚本会通过本地 Appx 包即时检查是否安装了 ChatGPT 桌面端（`Get-AppxPackage`，名称或包族名匹配 `ChatGPT` 或 `Codex`）：
 
 - 已检测到：显示一行状态后直接进入聊天。
 - 未检测到：先提示是否安装并配置 API Key，并明确说明这会安装应用、写入 `~/.codex/config.toml` 并下载模型目录（有意持久化）。只有回答 `y` 才会进入设置流程；其他输入直接进入仅聊天模式。
+- 设置 `AIQS_SKIP_SETUP_PROMPT=1` 可完全跳过启动检测和安装提示，直接进入聊天；它不影响 `/setup`，也不覆盖 `AIQS_SETUP=1` 的强制设置（同时设置时以强制设置为准）。
 - 管道输入（stdin 被重定向）时默认跳过启动提示，直接进入聊天。设置 `AIQS_SETUP=1` 可强制先运行设置流程，其计划确认会从后续 stdin 行读取。
 - 无论是否检测到桌面端，都可以在聊天中输入 `/setup` 随时运行设置流程。
+
+`winget` 只会在你确认启动设置、`/setup` 计划或 `AIQS_SETUP=1` 计划后调用。
 
 设置流程是确定性的脚本步骤，不由模型临时决定：
 
@@ -132,6 +135,7 @@ $env:AIQS_API_KEY='sk-...'; irm https://raw.githubusercontent.com/agents-group/a
 | `AIQS_MODEL` | 否 | `workbuddy/deepseek-v4.1-flash` | 对话使用的模型，可在会话中用 `/model <name>` 继续切换。 |
 | `AIQS_BASE_URL` | 否 | `https://newapi.dapeng.uno/v1` | OpenAI 兼容 API 的基础地址，末尾斜杠会被自动处理。 |
 | `AIQS_SETUP` | 否 | 未设置 | 设为 `1` 时，即使 stdin 被重定向，也会在进入聊天前强制运行设置流程。 |
+| `AIQS_SKIP_SETUP_PROMPT` | 否 | 未设置 | 设为 `1` 时跳过启动检测和安装提示，直接进入聊天；不影响 `/setup`，且 `AIQS_SETUP=1` 优先。 |
 | `AIQS_SETUP_DRYRUN` | 否 | 未设置 | 设为 `1` 时，设置流程只打印计划、命令和脱敏配置，不做任何更改。 |
 
 ## 注意事项
