@@ -1,5 +1,563 @@
 # AI Quick Start - Windows setup and chat
 # ASCII-only source; compatible with Windows PowerShell 5.1.
+# User-visible text is Simplified Chinese, stored as base64 UTF-8 and decoded
+# at runtime so both -File and irm | iex work on Windows PowerShell 5.1.
+
+function Initialize-AiqsConsoleEncoding {
+    try {
+        $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+        $global:OutputEncoding = $utf8
+    } catch {
+    }
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+    } catch {
+    }
+    try {
+        [Console]::InputEncoding = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+    } catch {
+    }
+}
+
+Initialize-AiqsConsoleEncoding
+
+function New-AiqsUiStrings {
+    $encoded = @'
+cmVkYWN0ZWQ9W+W3suiEseaVj10Kc3RhdGUucGVuZGluZz3nrYnlvoXkuK0Kc3RhdGUucnVubmlu
+Zz3ov5vooYzkuK0Kc3RhdGUuZG9uZT3lt7LlrozmiJAKc3RhdGUuZmFpbGVkPeWksei0pQpzdGF0
+ZS5za2lwcGVkPeW3sui3s+i/hwpzdGVwLmFkbWluPeeuoeeQhuWRmOadg+mZkApzdGVwLnRhaWxz
+Y2FsZT3lronoo4UgVGFpbHNjYWxlCnN0ZXAuam9pbj3liqDlhaUgdGFpbG5ldApzdGVwLnNzaD3l
+ronoo4XmiJblkK/liqggT3BlblNTSCBTZXJ2ZXIKc3RlcC5rZXk95re75YqgIE11c2UgU1NIIOWF
+rOmSpQpzdGVwLnN1bW1hcnk96L+e5o6l5pGY6KaBCnN1bW1hcnkudGl0bGU9QUkgUXVpY2sgU3Rh
+cnQgLSDov57mjqXmkZjopoEKc3VtbWFyeS50aXRsZV9kcnk9QUkgUXVpY2sgU3RhcnQgLSDov57m
+jqXmkZjopoHvvIjor5Xov5DooYzvvIkKc3VtbWFyeS5ob3N0bmFtZT3kuLvmnLrlkI3vvJp7MH0K
+c3VtbWFyeS51c2VyPeeUqOaIt++8mnswfQpzdW1tYXJ5LmlwX3VuYXZhaWxhYmxlPVRhaWxzY2Fs
+ZSBJUHY077ya5LiN5Y+v55SoCnN1bW1hcnkuaXBfdW5jaGFuZ2VkPVRhaWxzY2FsZSBJUHY077ya
+5pyq5pu05pS5CnN1bW1hcnkuc3NoZF91bmtub3duX3BhaXI9c3NoZO+8muacquefpSAvIOacquef
+pQpzdW1tYXJ5LnNzaGRfdW5jaGFuZ2VkPXNzaGTvvJrmnKrmm7TmlLkKc3VtbWFyeS5tdXNlX3Vu
+a25vd249TXVzZSDlhazpkqXvvJrmnKrnn6XvvIhhZG1pbmlzdHJhdG9yc19hdXRob3JpemVkX2tl
+eXPvvIkKc3VtbWFyeS5tdXNlX3VuY2hhbmdlZD1NdXNlIOWFrOmSpe+8muacquabtOaUuQpzdW1t
+YXJ5LnNzaF91bmF2YWlsYWJsZT1TU0jvvJrkuI3lj6/nlKgKc3VtbWFyeS5zc2hfbm90X2dlbmVy
+YXRlZD1TU0jvvJror5Xov5DooYzkuK3kuI3nlJ/miJAKc3VtbWFyeS5zZXR1cF9lcnJvcj3liJ3l
+p4vljJbplJnor6/vvJp7MH0Kc3VtbWFyeS5ub3RlPeazqOaEj++8mmFkbWluaXN0cmF0b3JzX2F1
+dGhvcml6ZWRfa2V5cyDku4Xlr7nnrqHnkIblkZjnu4TotKbmiLfnlJ/mlYjjgIIKc3VtbWFyeS5q
+b2luX21vZGU95Yqg5YWl5pa55byP77yI5pys5qyh6YCJ5oup77yJ77yaezB9CnN0YXR1cy51bmtu
+b3duPeacquefpQpzdGF0dXMudXNlcl9mYWxsYmFjaz3nlKjmiLcKc3RhdHVzLm5vdF9pbnN0YWxs
+ZWQ95pyq5a6J6KOFCnN0YXR1cy5ydW5uaW5nPei/kOihjOS4rQpzdGF0dXMuc3RvcHBlZD3lt7Ll
+gZzmraIKc3RhdHVzLnN0YXJ0X3BlbmRpbmc95q2j5Zyo5ZCv5YqoCnN0YXR1cy5zdG9wX3BlbmRp
+bmc95q2j5Zyo5YGc5q2iCnN0YXR1cy5wYXVzZWQ95bey5pqC5YGcCnN0YXR1cy5hdXRvbWF0aWM9
+6Ieq5YqoCnN0YXR1cy5tYW51YWw95omL5YqoCnN0YXR1cy5kaXNhYmxlZD3lt7LnpoHnlKgKc3Rh
+dHVzLnVuYXZhaWxhYmxlPeS4jeWPr+eUqApzdGF0dXMuc3NoX3VuYXZhaWxhYmxlX25vdF9jb25u
+ZWN0ZWQ95LiN5Y+v55So77yIVGFpbHNjYWxlIOacqui/nuaOpe+8iQpzdGF0dXMua2V5X21pc3Np
+bmc957y65aSx77yIYWRtaW5pc3RyYXRvcnNfYXV0aG9yaXplZF9rZXlz77yJCnN0YXR1cy5rZXlf
+cHJlc2VudD3lrZjlnKjvvIhhZG1pbmlzdHJhdG9yc19hdXRob3JpemVkX2tleXPvvIkKc3RhdHVz
+LnVuY2hhbmdlZD3mnKrmm7TmlLkKZXhpdF9jb2RlPemAgOWHuueggSB7MH0Kd29ya2VyLnVuZXhw
+ZWN0ZWRfZW5kPeWIneWni+WMluWQjuWPsOW3peS9nOe6v+eoi+aEj+Wklue7k+adn+OAggphcmNo
+LnVuc3VwcG9ydGVkPeS4jeaUr+aMgeeahOWkhOeQhuWZqOaetuaehO+8mnswfQp0YWlsc2NhbGUu
+dmVyc2lvbl90aW1lb3V0PeeJiOacrOajgOafpei2heaXtgp0YWlsc2NhbGUudmVyc2lvbl9lbXB0
+eT3niYjmnKzovpPlh7rkuLrnqboKZG93bmxvYWQuc3RhcnQ95q2j5Zyo5LiL6L29IFRhaWxzY2Fs
+ZSBNU0nvvIjnrKwgezB9IOasoe+8jOWFsSAzIOasoe+8iS4uLgpkb3dubG9hZC5wcm9ncmVzc19w
+ZXJjZW50Peato+WcqOS4i+i9vSBUYWlsc2NhbGUgTVNJ77yaezB9IE1C77yIezF9Je+8iQpkb3du
+bG9hZC5wcm9ncmVzcz3mraPlnKjkuIvovb0gVGFpbHNjYWxlIE1TSe+8mnswfSBNQgpkb3dubG9h
+ZC5lbXB0eT3kuIvovb3nmoTmlofku7bkuLrnqbrjgIIKZG93bmxvYWQuc2l6ZV9taXNtYXRjaD3k
+uIvovb3nmoQgTVNJIOWkp+Wwj+S4jiBDb250ZW50LUxlbmd0aCDkuI3kuIDoh7TjgIIKZG93bmxv
+YWQuZmFpbGVkPVRhaWxzY2FsZSBNU0kg5LiL6L295ZyoIDMg5qyh5bCd6K+V5ZCO5aSx6LSl77ya
+ezB9CmRvd25sb2FkLnJldHJ5PeesrCB7MH0g5qyh5LiL6L295aSx6LSl77yM5q2j5Zyo6YeN6K+V
+Li4uCnRhaWxzY2FsZS5jaGVja2luZ19leGlzdGluZz3mraPlnKjmo4Dmn6Xlt7Llronoo4XnmoQg
+VGFpbHNjYWxlLi4uCnRhaWxzY2FsZS52ZXJzaW9uX2ZhaWxlZF9wcmVzZW50PVRhaWxzY2FsZSDl
+t7LlrZjlnKjvvIzkvYbniYjmnKzmo4Dmn6XlpLHotKXvvJp7MH0KdGFpbHNjYWxlLmluc3RhbGxp
+bmc95q2j5Zyo6Z2Z6buY5a6J6KOFIFRhaWxzY2FsZS4uLgp0YWlsc2NhbGUuaW5zdGFsbGVyX3Rp
+bWVvdXQ9VGFpbHNjYWxlIOWuieijheeoi+W6j+i2heaXtuOAggp0YWlsc2NhbGUuaW5zdGFsbGVy
+X2ZhaWxlZD1UYWlsc2NhbGUg5a6J6KOF5aSx6LSl77yaezB9CnRhaWxzY2FsZS5pbnN0YWxsZWRf
+cmVib290X3dhaXQ9VGFpbHNjYWxlIOW3suWuieijhe+8iOmcgOimgemHjeWQr++8ie+8m+ato+Wc
+qOetieW+heWPr+aJp+ihjOaWh+S7ti4uLgp0YWlsc2NhbGUud2FpdGluZ19yZWFkeT3mraPlnKjn
+rYnlvoUgVGFpbHNjYWxlIOWwsee7qi4uLgp0YWlsc2NhbGUucmVib290X25vdF9yZWFkeT1UYWls
+c2NhbGUg5a6J6KOF6K+35rGC6YeN5ZCv77yM5LiU5ZyoIDYwIOenkuWGheacquWujOWFqOWwsee7
+quOAgnswfQp0YWlsc2NhbGUubm90X3JlYWR5PVRhaWxzY2FsZSDlt7Llronoo4XvvIzkvYblnKgg
+NjAg56eS5YaF5pyq5bCx57uq44CCezB9CnRhaWxzY2FsZS5zdGF0dXNfbm9fZGF0YT1zdGF0dXMg
+5ZG95Luk5pyq6L+U5Zue5pWw5o2uCnRhaWxzY2FsZS5zdGF0dXNfaW52YWxpZF9qc29uPXN0YXR1
+cyBKU09OIOaXoOaViO+8mnswfQpqb2luLm1vZGUubG9uZz3plb/mnJ/liqDlhaUKam9pbi5tb2Rl
+LnRlbXA95Li05pe25Yqg5YWlCmpvaW4ubWVudS50aXRsZT3or7fpgInmi6nliqDlhaUgVGFpbHNj
+YWxlIOeahOaWueW8j++8mgpqb2luLm1lbnUub3B0aW9uMT0gIDEuIOmVv+acn+WKoOWFpe+8iOiu
+vuWkh+mVv+acn+S/neeVmeWcqOe9kee7nOS4re+8iVvpu5jorqRdCmpvaW4ubWVudS5vcHRpb24y
+PSAgMi4g5Li05pe25Yqg5YWl77yI6K6+5aSH56a757q/5ZCO6Ieq5Yqo6YCA5Ye6572R57uc77yJ
+CmpvaW4ubWVudS5wcm9tcHQ96K+36L6T5YWlIDEg5oiWIDLvvIznm7TmjqXlm57ovabpgInmi6np
+lb/mnJ/liqDlhaXvvJoKam9pbi5tb2RlLmVudl9pbnZhbGlkPUFJUVNfSk9JTl9NT0RFIOeahOWA
+vOaXoOaViO+8jOWwhuW/veeVpe+8m+acieaViOWAvOS4uiBsb25nIOaIliB0ZW1w44CCCmpvaW4u
+bW9kZS5lbnZfcmVhc29uPeW3sumAmui/hyBBSVFTX0pPSU5fTU9ERSDmjIflrprliqDlhaXmlrnl
+vI/jgIIKam9pbi5tb2RlLmNhbm9uaWNhbD1UYWlsc2NhbGUg5Yqg5YWl5pa55byP77yaezB944CC
+CmpvaW4ubW9kZS5ub25pbnRlcmFjdGl2ZV9kZWZhdWx0Peacquiuvue9riBBSVFTX0pPSU5fTU9E
+Re+8jOmdnuS6pOS6kuaooeW8j+m7mOiupOmVv+acn+WKoOWFpeOAggpqb2luLm1vZGUuZHJ5cnVu
+X3JlZGlyZWN0ZWRfZGVmYXVsdD3or5Xov5DooYzvvJrmoIflh4bovpPlhaXlt7Lph43lrprlkJHk
+uJTmnKrorr7nva4gQUlRU19KT0lOX01PREXvvIzpu5jorqTplb/mnJ/liqDlhaXjgIIKam9pbi5t
+b2RlLmRyeXJ1bl9kZWZhdWx0Peivlei/kOihjO+8muacquiuvue9riBBSVFTX0pPSU5fTU9ERe+8
+jOm7mOiupOmVv+acn+WKoOWFpeOAggpqb2luLm1vZGUuZHJ5cnVuX2hvb2tfcmVhc29uPeivlei/
+kOihjO+8muW3suagueaNrui+k+WFpeaWh+S7tumAieaLqeWKoOWFpeaWueW8j+OAggpqb2luLm1v
+ZGUuc2VsZWN0ZWQ95bey6YCJ5oupIFRhaWxzY2FsZSDliqDlhaXmlrnlvI/vvJp7MH3jgIIKam9p
+bi5tb2RlLmludmFsaWRfaW5wdXQ96L6T5YWl5peg5pWI77yM6K+36L6T5YWlIDEg5oiWIDLvvIjn
+m7TmjqXlm57ovabpgInmi6nplb/mnJ/liqDlhaXvvInjgIIKam9pbi5tb2RlLnRvb19tYW55X2lu
+dmFsaWQ96L+e57ut6L6T5YWl5peg5pWI77yM5bey6buY6K6k6YCJ5oup6ZW/5pyf5Yqg5YWl44CC
+CmpvaW4ubW9kZS5lb2ZfZGVmYXVsdD3mnKror7vlj5bliLDovpPlhaXvvIzpu5jorqTpgInmi6np
+lb/mnJ/liqDlhaXjgIIKam9pbi5tb2RlLmhvb2tfbWlzc2luZz3mj5DnpLrvvJrml6Dms5Xor7vl
+j5YgQUlRU19DSEFUX0lOUFVUX0ZJTEXvvIzmlLnnlKjmoIflh4bovpPlhaXjgIIKam9pbi5jaGVj
+a2luZz3mraPlnKjmo4Dmn6XlvZPliY0gdGFpbG5ldCDov57mjqUuLi4Kam9pbi5hbHJlYWR5X2Nv
+bm5lY3RlZD3lt7Lov57mjqXvvIzkv53nlZnnjrDmnInov57mjqXvvIjnjrDmnInov57mjqXnmoTl
+rp7pmYXliqDlhaXmlrnlvI/mnKrnn6XvvInvvJp7MH0Kam9pbi5ob3N0X3N1ZmZpeD3vvIh7MH3v
+vIkKam9pbi51bmF0dGVuZGVkX3N1ZmZpeD3vvJvlt7LlkK/nlKggdW5hdHRlbmRlZApqb2luLm1p
+c3Npbmdfa2V5X3RlbXA957y65bCRIEFJUVNfVFNfQVVUSEtFWV9URU1Q77yM5peg5rOV5Lul5Li0
+5pe25Yqg5YWl5pa55byP6L+e5o6lIHRhaWxuZXTjgIIKam9pbi5taXNzaW5nX2tleV9sb25nPee8
+uuWwkSBBSVFTX1RTX0FVVEhLRVlfTE9OR++8iOaIluWFvOWuueeahCBBSVFTX1RTX0FVVEhLRVnv
+vInvvIzml6Dms5Xku6Xplb/mnJ/liqDlhaXmlrnlvI/ov57mjqUgdGFpbG5ldOOAggpqb2luLmlu
+dmFsaWRfa2V5X3RlbXA9QUlRU19UU19BVVRIS0VZX1RFTVAg5YyF5ZCr5LiN5pSv5oyB55qE56m6
+5qC844CB5byV5Y+35oiW5o6n5Yi25a2X56ym44CCCmpvaW4uaW52YWxpZF9rZXlfbG9uZz1BSVFT
+X1RTX0FVVEhLRVlfTE9OR++8iOaIliBBSVFTX1RTX0FVVEhLRVnvvInljIXlkKvkuI3mlK/mjIHn
+moTnqbrmoLzjgIHlvJXlj7fmiJbmjqfliLblrZfnrKbjgIIKam9pbi5qb2luaW5nPeato+WcqOS7
+pXswfeaWueW8j+WKoOWFpSB0YWlsbmV077yI5Li75py65ZCN77yaezF977yJLi4uCmpvaW4uam9p
+bmVkPeW3suWKoOWFpSB0YWlsbmV077yIezB977yJ77yaezF9CmpvaW4uZmFpbGVkPeWKoOWFpSB0
+YWlsbmV0IOWksei0pe+8iOmAgOWHuueggSB7MH3vvIkKam9pbi5mYWlsZWRfc3RhdGU977yb54q2
+5oCBPXswfQpqb2luLmZhaWxlZF9lcnJvcj3vvJt7MH0Kam9pbi50aW1lb3V0PeetieW+hSBUYWls
+c2NhbGUg5Yqg5YWl6LaF5pe277yI5pyA5ZCO54q25oCB77yaezB977yJCm9wZW5zc2guZmlyZXdh
+bGxfY3JlYXRlX2ZhaWxlZD3liJvlu7ogT3BlblNTSCDpmLLngavlopnop4TliJnlpLHotKXvvJp7
+MH0Kb3BlbnNzaC5maXJld2FsbF91cGRhdGVfZmFpbGVkPeabtOaWsCBPcGVuU1NIIOmYsueBq+Wi
+meinhOWImeWksei0pe+8mnswfQpvcGVuc3NoLmZpcmV3YWxsX21pc3NpbmdfYWZ0ZXI96YWN572u
+5ZCO5pyq5om+5YiwIE9wZW5TU0gg6Ziy54Gr5aKZ6KeE5YiZ44CCCm9wZW5zc2guZmlyZXdhbGxf
+bm90X2VuYWJsZWQ9T3BlblNTSCDpmLLngavlopnop4TliJnmnKrlkK/nlKjjgIHpnZ7lhaXnq5nm
+iJbmnKrlhYHorrjjgIIKb3BlbnNzaC5maXJld2FsbF9wb3J0X2ZpbHRlcl9taXNzaW5nPee8uuWw
+kSBPcGVuU1NIIOmYsueBq+Wimeerr+WPo+etm+mAieWZqOOAggpvcGVuc3NoLmZpcmV3YWxsX25v
+dF90Y3AyMj1PcGVuU1NIIOmYsueBq+WimeinhOWImeacquWFgeiuuOWFpeermSBUQ1AgMjLjgIIK
+b3BlbnNzaC5pbnN0YWxsaW5nX2NhcGFiaWxpdHk95q2j5Zyo5a6J6KOFIE9wZW5TU0ggU2VydmVy
+IOWKn+iDve+8iOWPr+iDvemcgOimgeWHoOWIhumSn++8iS4uLgpvcGVuc3NoLmNhcGFiaWxpdHlf
+ZmFpbGVkX2Rpc209QWRkLVdpbmRvd3NDYXBhYmlsaXR5IOWksei0pe+8jOato+WcqOWwneivlSBE
+SVNNIOWbnumAgC4uLgpvcGVuc3NoLmRpc21fdGltZW91dD1PcGVuU1NIIERJU00g5Zue6YCA6LaF
+5pe244CCQWRkLVdpbmRvd3NDYXBhYmlsaXR5IOmUmeivr++8mnswfQpvcGVuc3NoLmluc3RhbGxf
+ZmFpbGVkPU9wZW5TU0gg5a6J6KOF5aSx6LSl44CCQWRkLVdpbmRvd3NDYXBhYmlsaXR577yaezB9
+77ybRElTTSDpgIDlh7rnoIEgezF977yaezJ9Cm9wZW5zc2gucmVib290X3JlcXVpcmVkX3NlcnZp
+Y2U9T3BlblNTSCBTZXJ2ZXIg5bey5a6J6KOF77yM5L2G6ZyA6KaB6YeN5ZCv5ZCOIHNzaGQg5pyN
+5Yqh5omN5Y+v55So44CCCm9wZW5zc2guc2VydmljZV9taXNzaW5nX2FmdGVyX2NhcD1PcGVuU1NI
+IFNlcnZlciDlip/og73lronoo4XlrozmiJDvvIzkvYbmnKrmib7liLAgc3NoZCDmnI3liqHjgIIK
+b3BlbnNzaC5jb25maWd1cmluZ19zZXJ2aWNlPeato+WcqOmFjee9riBzc2hkIOacjeWKoS4uLgpv
+cGVuc3NoLnNldF9zdGFydHVwX2ZhaWxlZD3orr7nva4gc3NoZCDlkK/liqjnsbvlnovlpLHotKXv
+vJp7MH0Kb3BlbnNzaC5zdGFydGluZ19zZXJ2aWNlPeato+WcqOWQr+WKqCBzc2hkLi4uCm9wZW5z
+c2guc3RhcnRfZmFpbGVkPeWQr+WKqCBzc2hkIOWksei0pe+8mnswfQpvcGVuc3NoLnNlcnZpY2Vf
+bm90X3J1bm5pbmc9c3NoZCDmnKrov5vlhaUgUnVubmluZyDnirbmgIHjgIIKb3BlbnNzaC5zdGFy
+dHVwX21vZGVfaW52YWxpZD1zc2hkIOWQr+WKqOexu+Wei+S4uuKAnHswfeKAne+8jOW6lOS4uiBB
+dXRvbWF0aWPjgIIKb3BlbnNzaC5jb25maWd1cmluZ19maXJld2FsbD3mraPlnKjphY3nva4gT3Bl
+blNTSCDpmLLngavlopnop4TliJkuLi4Kb3BlbnNzaC52ZXJpZnlpbmdfbGlzdGVuZXI95q2j5Zyo
+6aqM6K+BIFRDUCAyMiDnm5HlkKwuLi4Kb3BlbnNzaC5ub3RfbGlzdGVuaW5nPXNzaGQg5q2j5Zyo
+6L+Q6KGM77yM5L2GIFRDUCAyMiDmnKrnm5HlkKzjgIIKb3BlbnNzaC5kZXRhaWxfb2s9c3NoZCDl
+t7Lov5DooYwv6Ieq5Yqo5ZCv5Yqo77ybVENQIDIyIOato+WcqOebkeWQrO+8m+mYsueBq+WimeW3
+suWQr+eUqApvcGVuc3NoLmRldGFpbF9yZWJvb3Q977yI5bey6K+35rGC6YeN5ZCv77yJCmtleS53
+cml0ZV9mYWlsZWQ95YaZ5YWlIGFkbWluaXN0cmF0b3JzX2F1dGhvcml6ZWRfa2V5cyDlpLHotKXv
+vJp7MH0Ka2V5LmljYWNsc190aW1lb3V0PWljYWNscyDotoXml7bjgIIKa2V5LmljYWNsc19mYWls
+ZWQ9aWNhY2xzIOWksei0pe+8jOmAgOWHuueggSB7MH3vvJp7MX0Ka2V5LmFjbF9maXhfZmFpbGVk
+PeS/ruWkjSBhZG1pbmlzdHJhdG9yc19hdXRob3JpemVkX2tleXMgQUNMIOWksei0pe+8mnswfQpr
+ZXkuYWNsX2luaGVyaXRhbmNlPUFDTCDnu6fmib/ku43lpITkuo7lkK/nlKjnirbmgIHjgIIKa2V5
+LmFjbF9yZW1vdmVfZmFpbGVkPWljYWNscyDml6Dms5Xnp7vpmaTpop3lpJborr/pl67mnYPpmZDv
+vJp7MH3jgIIKa2V5LmFjbF91bmV4cGVjdGVkX3ByaW5jaXBhbD1BQ0wg5LuN5ZCR5oSP5aSW55qE
+5Li75L2T5o6I5LqI5LqG6K6/6Zeu5p2D6ZmQ44CCCmtleS5hY2xfbWlzc2luZ19mdWxsY29udHJv
+bD1BQ0wg5pyq5ZCRIFNZU1RFTSDlkowgQWRtaW5pc3RyYXRvcnMg5o6I5LqIIEZ1bGxDb250cm9s
+44CCCmtleS5hY2xfdmVyaWZ5X2ZhaWxlZD3pqozor4EgYWRtaW5pc3RyYXRvcnNfYXV0aG9yaXpl
+ZF9rZXlzIEFDTCDlpLHotKXvvJp7MH0Ka2V5Lm5vdF9wcmVzZW50X2FmdGVyX3dyaXRlPeWGmeWF
+peWQjuacquWPkeeOsCBNdXNlIOWFrOmSpeOAggprZXkuYWxyZWFkeV9wcmVzZW50PeW3suWtmOWc
+qO+8mk11c2Ug5YWs6ZKl77ybQUNMIOW3sumZkOWItu+8iOS7heeuoeeQhuWRmOi0puaIt++8iQpr
+ZXkuYWRkZWQ9TXVzZSDlhazpkqXlt7Lmt7vliqDvvJtBQ0wg5bey6ZmQ5Yi277yI5LuF566h55CG
+5ZGY6LSm5oi377yJCmRyeXJ1bi5hcmNoaXRlY3R1cmVfZmFsbGJhY2s95Y+X5pSv5oyB55qE5p62
+5p6ECmRyeXJ1bi5hZG1pbj3or5Xov5DooYzvvJrlsIbpqozor4HnrqHnkIblkZjmnYPpmZAKZHJ5
+cnVuLnRhaWxzY2FsZT3or5Xov5DooYzvvJrlsIbkvb/nlKjnjrDmnIkgVGFpbHNjYWxl77yM5oiW
+5a6J6KOFIHswfSBNU0kKZHJ5cnVuLmpvaW496K+V6L+Q6KGM77ya6Iul5bey6L+e5o6l5YiZ6Lez
+6L+H77yM5ZCm5YiZ5LulezB95pa55byP5Yqg5YWlIHRhaWxuZXQKZHJ5cnVuLm9wZW5zc2g96K+V
+6L+Q6KGM77ya5bCG5a6J6KOF5oiW5ZCv5YqoIE9wZW5TU0ggU2VydmVy77yM5bm25YWB6K645YWl
+56uZIFRDUCAyMgpkcnlydW4ua2V5Peivlei/kOihjO+8muWwhuehruS/nSBNdXNlIOWFrOmSpeWt
+mOWcqOS6jiBhZG1pbmlzdHJhdG9yc19hdXRob3JpemVkX2tleXPvvIzlubbpmZDliLYgQUNMCmRy
+eXJ1bi5jb21wbGV0ZV9zdGVwPeivlei/kOihjOWujOaIkO+8m+acquWBmuS7u+S9leabtOaUuQpy
+dW4uYWRtaW5fb2s95q2j5Zyo5Lul566h55CG5ZGY6Lqr5Lu96L+Q6KGMCnJ1bi5hZG1pbl9yZXF1
+aXJlZD3pnIDopoHnrqHnkIblkZjmnYPpmZDmiY3og73lronoo4UgVGFpbHNjYWxlIOWSjCBPcGVu
+U1NIIFNlcnZlcgpydW4uc2tpcHBlZF9hZG1pbj3lt7Lot7Pov4fvvJrpnIDopoHnrqHnkIblkZjm
+nYPpmZAKcnVuLmNvbGxlY3Rpbmdfc3VtbWFyeT3mraPlnKjmlLbpm4bov57mjqXmkZjopoEuLi4K
+cnVuLnN1bW1hcnlfcmVhZHlfZmFpbGVkPei/nuaOpeaRmOimgeW3suWwsee7qu+8m+WIneWni+WM
+luWksei0pQpydW4uYWRtaW5fcmVxdWlyZWRfZXJyb3I96ZyA6KaB566h55CG5ZGY5p2D6ZmQ44CC
+CnJ1bi5jaGVja2luZ190YWlsc2NhbGU95q2j5Zyo5qOA5p+lIFRhaWxzY2FsZS4uLgpydW4uYWxy
+ZWFkeV9pbnN0YWxsZWQ95bey5a6J6KOF77yaezB9CnJ1bi5pbnN0YWxsZWQ95bey5a6J6KOF77ya
+ezB9CnJ1bi5pbnN0YWxsZWRfcmVib290PeW3suWuieijhe+8mnswfe+8iOmcgOimgemHjeWQr++8
+iQpydW4uY2hlY2tpbmdfdGFpbG5ldD3mraPlnKjmo4Dmn6UgdGFpbG5ldCDov57mjqUuLi4KcnVu
+LmNhbm5vdF9qb2luX25vX3RhaWxzY2FsZT3ml6Dms5XliqDlhaUgdGFpbG5ldO+8mlRhaWxzY2Fs
+ZSDmnKrlronoo4XjgIIKcnVuLmNoZWNraW5nX29wZW5zc2g95q2j5Zyo5qOA5p+lIE9wZW5TU0gg
+U2VydmVyLi4uCnJ1bi5lbnN1cmluZ19rZXk95q2j5Zyo56Gu5L+dIE11c2Ug5YWs6ZKlLi4uCnJ1
+bi5zdW1tYXJ5X3JlYWR5Pei/nuaOpeaRmOimgeW3suWwsee7qgpydW4uc3VtbWFyeV9yZWFkeV9m
+YWlsdXJlcz3ov57mjqXmkZjopoHlt7LlsLHnu6rvvJvliJ3lp4vljJblrozmiJDkvYblrZjlnKjl
+pLHotKXpobkKcnVuLnN1bW1hcnlfcmVhZHlfdW5leHBlY3RlZD3ov57mjqXmkZjopoHlt7LlsLHn
+u6rvvJvliJ3lp4vljJbmhI/lpJblpLHotKUKcGFuZWwucHJvZ3Jlc3M95Yid5aeL5YyW6L+b5bqm
+CnBhbmVsLnRpdGxlPSBBSSBRdWljayBTdGFydCB8IOS7heiBiuWkqSB8IC9oZWxwIC9zdGVwcyAv
+ZXhpdApwYW5lbC50aXRsZV9wcm9ncmVzcz0g5Yid5aeL5YyW6L+b5bqmCnBhbmVsLnN1bW1hcnk9
+5pGY6KaBCnBhbmVsLnNzaF91bmF2YWlsYWJsZT1TU0gg5LiN5Y+v55SoCnBhbmVsLmhvc3Q95Li7
+5py677yaezB9CnBhbmVsLnNzaGQ9c3NoZO+8mnswfS97MX0KcGFuZWwua2V5X3ByZXNlbnQ95YWs
+6ZKl77ya5a2Y5Zyo77yI566h55CG5ZGY6LSm5oi377yJCnBhbmVsLmtleV9taXNzaW5nPeWFrOmS
+pe+8mue8uuWkse+8iOeuoeeQhuWRmOi0puaIt++8iQpwYW5lbC5zdW1tYXJ5X2pvaW495Yqg5YWl
+5pa55byP77yaezB9CmNoYXQueW91X3ByZWZpeD3kvaA6IApjaGF0LmFpX3ByZWZpeD1BSTogCmNo
+YXQuc3VtbWFyeV91bmF2YWlsYWJsZT3ov57mjqXmkZjopoHkuI3lj6/nlKjjgIIKY2hhdC51c2Vy
+X2VjaG895L2gOiB7MH0KaGVscC5oZWFkZXI95ZG95Luk77yaCmhlbHAuaGVscD0gIC9oZWxwICAg
+5pi+56S65q2k5biu5YqpCmhlbHAuY2xlYXI9ICAvY2xlYXIgIOa4heepuuiBiuWkqeiusOW9lQpo
+ZWxwLnN0ZXBzPSAgL3N0ZXBzICDmmL7npLrlvZPliY3liJ3lp4vljJbmraXpqqTkuI7mkZjopoEK
+aGVscC5leGl0PSAgL2V4aXQgICDpgIDlh7rogYrlpKkKaGVscC5xdWl0PSAgL3F1aXQgICDpgIDl
+h7rogYrlpKkKaGVscC5mb290ZXI96IGK5aSp5LiN6IO95omn6KGM5pys5Zyw5ZG95Luk77yb5Yid
+5aeL5YyW5Zyo5ZCO5Y+w54us56uL6L+Q6KGM44CCCnN0ZXBzLmhlYWRlcj3liJ3lp4vljJbmraXp
+qqTvvJoKcHJvbXB0LnJvbGU95L2g5pivIEFJIFF1aWNrIFN0YXJ0IOeahOiBiuWkqeWKqeaJi+OA
+ggpwcm9tcHQuY2hhdF9vbmx5PeS9oOS7heaPkOS+m+iBiuWkqeOAguS9oOS4jeiDveaJp+ihjOWR
+veS7pOOAgeajgOafpeaWh+S7tuaIluiuoeeul+acuu+8jOS5n+S4jeiDveabtOaUueWIneWni+WM
+lueKtuaAgeOAggpwcm9tcHQudXNlX3NuYXBzaG90PeWbnuetlOWIneWni+WMlui/m+W6pumXrumi
+mOaXtu+8jOWPquiDveS9v+eUqOS4i+aWueaPkOS+m+eahOWIneWni+WMluW/q+eFp+OAguiLpeaf
+kOmhueWAvOS4jeWPr+eUqO+8jOivt+aYjuehruivtOaYjuOAggpwcm9tcHQuc25hcHNob3Q95b2T
+5YmN5Yid5aeL5YyW5b+r54Wn77yaCnByb21wdC5ub19vdXRzaWRlPeS4jeimgeWjsOensOS9oOaJ
+p+ihjOS6huaTjeS9nOaIluiuv+mXruS6huacrOasoeWvueivneS5i+WklueahOS7u+S9leWGheWu
+ueOAggpwcm9tcHQubGFuZ3VhZ2U96K+35aeL57uI5L2/55So566A5L2T5Lit5paH5Zue5aSN77yM
+6Zmk6Z2e55So5oi35piO56Gu6KaB5rGC5L2/55So5YW25LuW6K+t6KiA44CCCnByb21wdC5qb2lu
+X21vZGU9VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mnswfQpjaGF0LmVycm9yX25vX2tleT3ogYrl
+pKnplJnor6/vvJrmnKrorr7nva4gQUlRU19BUElfS0VZ44CC5Yid5aeL5YyW5Y+v5Lul57un57ut
+77yM5L2G5peg5rOV5Y+R6YCB6IGK5aSp6K+35rGC44CCCmNoYXQuZXJyb3JfaGVhZGVyc190aW1l
+b3V0PeetieW+heiBiuWkqeWTjeW6lOWktOi2heaXtuOAggpjaGF0LmVycm9yX2ludmFsaWRfanNv
+bj3ogYrlpKnlk43lupTkuI3mmK/mnInmlYjnmoQgSlNPTu+8mnswfQpjaGF0LmVycm9yX25vX2Nv
+bnRlbnQ95pyN5Yqh5Zmo5pyq6L+U5Zue5YaF5a6544CCCmNoYXQuZXJyb3Jfc3RyZWFtX3RpbWVv
+dXQ9562J5b6F5LiL5LiA5p2h5rWB5byP5ZON5bqU6LaF5pe244CCCmNoYXQuZXJyb3JfbW9kZWxf
+bm9fY29udGVudD3mqKHlnovmnKrov5Tlm57lhoXlrrnjgIIKY2hhdC5lcnJvcl9wcmVmaXg96IGK
+5aSp6ZSZ6K+v77yaezB9CmNoYXQuY2xlYXJlZD3ogYrlpKnorrDlvZXlt7LmuIXnqbrjgIIKY2hh
+dC51bmtub3duX2NvbW1hbmQ95pyq55+l5ZG95Luk77yaezB944CC6L6T5YWlIC9oZWxwIOafpeec
+i+WPr+eUqOWRveS7pOOAggpjaGF0LmxpbmVhcl9pbnRybzE9QUkgUXVpY2sgU3RhcnQg6IGK5aSp
+77yI57q/5oCn5qih5byP77yJ44CC5Yid5aeL5YyW5bCG5Zyo5ZCO5Y+w6L+Q6KGM77yI5aaC5Y+v
+55So77yJ44CCCmNoYXQubGluZWFyX2ludHJvMj3ogYrlpKnkuI3og73miafooYzmnKzlnLDlkb3k
+u6TjgILovpPlhaUgL2hlbHAg5p+l55yL5ZG95Luk44CCCmNoYXQucHJvbXB0X3lvdT3kvaAKY2hh
+dC5yZWFkeTE9QUkgUXVpY2sgU3RhcnQg6IGK5aSp5bey5bCx57uq44CC5Yid5aeL5YyW5bCG5Zyo
+5ZCO5Y+w6L+Q6KGM77yI5aaC5Y+v55So77yJ44CCCmNoYXQucmVhZHkyPeiBiuWkqeS7heaUr+aM
+geaWh+acrOOAgui+k+WFpSAvaGVscCDmn6XnnIvlkb3ku6TjgIIKY2hhdC5yZWFkeV9ub19rZXk9
+5pyq6K6+572uIEFJUVNfQVBJX0tFWe+8m+iBiuWkqeivt+axguWwhuWksei0pe+8jOS9huWIneWn
+i+WMluWPr+S7pee7p+e7reOAggpjaGF0Lndvcmtlcl91bmV4cGVjdGVkPeWIneWni+WMluW3peS9
+nOe6v+eoi+acquWujOaIkOWNs+e7k+adn+OAggp0b3AuYWRtaW5fbmVlZGVkPeWuieijhSBUYWls
+c2NhbGUg5ZKMIE9wZW5TU0ggU2VydmVyIOmcgOimgeeuoeeQhuWRmOadg+mZkO+8m1dpbmRvd3Mg
+5Y+q5Lya6K+i6Zeu5LiA5qyh44CCCnRvcC5oYW5kZWRfb2ZmPeW3suS6pOaOpee7meaPkOWNh+ad
+g+mZkOWQjueahCBQb3dlclNoZWxsIOeql+WPo++8jOWPr+S7peWFs+mXreW9k+WJjeeql+WPo+OA
+ggp0b3AuZWxldmF0aW9uX2ZhaWxlZD3mj5DmnYPlt7Llj5bmtojjgIFVQUMg6KKr5ouS57ud5oiW
+5o+Q5p2D5aSx6LSl44CC5pyq5YGa5Lu75L2V5pu05pS544CCCnRvcC5zdGlsbF9ub3RfYWRtaW49
+VUFDIOS6pOaOpeWQjuS7jeaXoOeuoeeQhuWRmOadg+mZkO+8m+WIneWni+WMluS4jeS8mue7p+e7
+reOAggp0b3AuZHJ5cnVuX2NvbXBsZXRlPeivlei/kOihjOWujOaIkO+8jOacquWBmuS7u+S9leab
+tOaUueOAggp0b3Auc2V0dXBfc3VjY2VlZGVkPeWIneWni+WMluaIkOWKn+OAggp0b3Auc2V0dXBf
+ZmFpbGVkPeWIneWni+WMluWksei0peOAguS4gOS4quaIluWkmuS4quW/hemcgOatpemqpOacquWu
+jOaIkOOAggp0b3AucnVuc3BhY2VfZmFsbGJhY2s95peg5rOV5ZCv5Yqo5ZCO5Y+w5Yid5aeL5YyW
+6L+Q6KGM56m66Ze077yb5bCG5Zyo6IGK5aSp5YmN5ZCM5q2l5omn6KGM5Yid5aeL5YyW44CCCnRv
+cC5mYXRhbD1BSSBRdWljayBTdGFydCDlpLHotKXvvJp7MH0=
+'@
+    $joined = [regex]::Replace($encoded, '\s+', '')
+    $map = @{}
+    if ([string]::IsNullOrWhiteSpace($joined)) {
+        return $map
+    }
+    $decoded = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($joined))
+    foreach ($line in [regex]::Split($decoded, "\r?\n")) {
+        if ($line.Length -eq 0) {
+            continue
+        }
+        $separator = $line.IndexOf('=')
+        if ($separator -gt 0) {
+            $map[$line.Substring(0, $separator)] = $line.Substring($separator + 1)
+        }
+    }
+    # Additional runtime UI strings and wording overrides.
+    $extraEncoded = @'
+c3VtbWFyeS5pcD1UYWlsc2NhbGUgSVB2NO+8mnswfQpzdW1tYXJ5LnNzaGQ9c3NoZO+8mnswfSAv
+IHsxfQpzdW1tYXJ5Lm11c2U9TXVzZSDlhazpkqXvvJp7MH0Kc3VtbWFyeS5zc2g9U1NI77yaezB9
+CnByb21wdC5zdGVwX2xpbmU9ezB9LiB7MX3vvIh7Mn3vvInvvJp7M30KZHJ5cnVuLmpvaW496K+V
+6L+Q6KGM77ya6Iul5bey6L+e5o6l5YiZ6Lez6L+H77yM5ZCm5YiZ5oyJezB95pa55byP5Yqg5YWl
+IHRhaWxuZXQKam9pbi5qb2luaW5nPeato+WcqOWKoOWFpSB0YWlsbmV077yIezB977yM5Li75py6
+5ZCN77yaezF977yJLi4uCm9wZW5zc2guc3RhcnR1cF9tb2RlX2ludmFsaWQ9c3NoZCDlkK/liqjn
+sbvlnovkuLrjgIx7MH3jgI3vvIzlupTkuLogQXV0b21hdGlj44CCCnJ1bi5hbHJlYWR5X2luc3Rh
+bGxlZD3lt7Llronoo4XvvIjot7Pov4flronoo4XvvInvvJp7MH0KcnVuLmluc3RhbGxlZD3lrono
+o4XlrozmiJDvvJp7MH0KcnVuLmluc3RhbGxlZF9yZWJvb3Q95a6J6KOF5a6M5oiQ77yaezB977yI
+6ZyA6KaB6YeN5ZCv77yJCmRyeXJ1bi5jb21wbGV0ZV9zdGVwPeivlei/kOihjOWujOaIkO+8jOac
+quWBmuS7u+S9leabtOaUueOAgg==
+'@
+    $extraJoined = [regex]::Replace($extraEncoded, '\s+', '')
+    if (-not [string]::IsNullOrWhiteSpace($extraJoined)) {
+        $extraDecoded = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($extraJoined))
+        foreach ($line in [regex]::Split($extraDecoded, "\r?\n")) {
+            if ($line.Length -eq 0) {
+                continue
+            }
+            $separator = $line.IndexOf('=')
+            if ($separator -gt 0) {
+                $map[$line.Substring(0, $separator)] = $line.Substring($separator + 1)
+            }
+        }
+    }
+    return $map
+}
+
+$script:aiqsUiStrings = New-AiqsUiStrings
+
+function Get-AiqsText {
+    param([string]$Key)
+    if ($null -ne $script:aiqsUiStrings -and $script:aiqsUiStrings.ContainsKey($Key)) {
+        return [string]$script:aiqsUiStrings[$Key]
+    }
+    return $Key
+}
+
+function Get-AiqsContextSecrets {
+    param([hashtable]$Context)
+
+    $list = @()
+    if ($null -ne $Context -and $Context.ContainsKey('Secrets')) {
+        $list = @($Context['Secrets'])
+    }
+    if ($list.Count -eq 0 -and $null -ne $Context) {
+        $list = @($Context['ApiKey'], $Context['TsAuthKey'])
+    }
+    return $list
+}
+
+function Get-AiqsJoinModeLabel {
+    param([string]$Mode)
+    if ($Mode -eq 'temp') {
+        return (Get-AiqsText 'join.mode.temp')
+    }
+    return (Get-AiqsText 'join.mode.long')
+}
+
+function Get-AiqsStateLabel {
+    param([string]$StepState)
+    switch ($StepState) {
+        'running' { return (Get-AiqsText 'state.running') }
+        'done' { return (Get-AiqsText 'state.done') }
+        'failed' { return (Get-AiqsText 'state.failed') }
+        'skipped' { return (Get-AiqsText 'state.skipped') }
+        default { return (Get-AiqsText 'state.pending') }
+    }
+}
+
+$script:aiqsInputInitialized = $false
+$script:aiqsInputFileAvailable = $false
+$script:aiqsInputLines = @()
+$script:aiqsInputIndex = 0
+
+function Initialize-AiqsInputFile {
+    if ($script:aiqsInputInitialized) {
+        return
+    }
+    $script:aiqsInputInitialized = $true
+    $script:aiqsInputFileAvailable = $false
+    $script:aiqsInputLines = @()
+    $script:aiqsInputIndex = 0
+    $path = [string]$env:AIQS_CHAT_INPUT_FILE
+    if ([string]::IsNullOrWhiteSpace($path)) {
+        return
+    }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        Write-Host (Get-AiqsText 'join.mode.hook_missing')
+        return
+    }
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $offset = 0
+        if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            $offset = 3
+        }
+        $encoding = New-Object System.Text.UTF8Encoding -ArgumentList @($false, $false)
+        $text = ''
+        if ($bytes.Length -gt $offset) {
+            $text = $encoding.GetString($bytes, $offset, $bytes.Length - $offset)
+        }
+        if ($text.Length -eq 0) {
+            $script:aiqsInputLines = @()
+        } else {
+            $lines = @([regex]::Split($text, "\r\n|\n|\r"))
+            if ($text.EndsWith("`n") -or $text.EndsWith("`r")) {
+                if ($lines.Length -gt 1) {
+                    $lines = @($lines[0..($lines.Length - 2)])
+                } else {
+                    $lines = @()
+                }
+            }
+            $script:aiqsInputLines = @($lines)
+        }
+        $script:aiqsInputFileAvailable = $true
+    } catch {
+        $script:aiqsInputFileAvailable = $false
+        $script:aiqsInputLines = @()
+    }
+}
+
+function Test-AiqsInputFileAvailable {
+    Initialize-AiqsInputFile
+    return [bool]$script:aiqsInputFileAvailable
+}
+
+function Read-AiqsInputFileLine {
+    Initialize-AiqsInputFile
+    if (-not $script:aiqsInputFileAvailable) {
+        return @{ Ok = $false; Line = '' }
+    }
+    if ($script:aiqsInputIndex -ge $script:aiqsInputLines.Length) {
+        return @{ Ok = $false; Line = '' }
+    }
+    $value = [string]$script:aiqsInputLines[$script:aiqsInputIndex]
+    $script:aiqsInputIndex = $script:aiqsInputIndex + 1
+    return @{ Ok = $true; Line = $value }
+}
+
+function Read-AiqsMenuInputLine {
+    param([bool]$AllowStdin)
+
+    if (Test-AiqsInputFileAvailable) {
+        $result = Read-AiqsInputFileLine
+        if (-not [bool]$result.Ok) {
+            return @{ Ok = $false; Line = '' }
+        }
+        return @{ Ok = $true; Line = [string]$result.Line }
+    }
+    if ($AllowStdin) {
+        try {
+            if ([Console]::IsInputRedirected) {
+                $redirected = [Console]::In.ReadLine()
+                if ($null -eq $redirected) {
+                    return @{ Ok = $false; Line = '' }
+                }
+                return @{ Ok = $true; Line = [string]$redirected }
+            }
+        } catch {
+        }
+    }
+    try {
+        $read = Read-Host
+        if ($null -eq $read) {
+            return @{ Ok = $false; Line = '' }
+        }
+        return @{ Ok = $true; Line = [string]$read }
+    } catch {
+        return @{ Ok = $false; Line = '' }
+    }
+}
+
+function Show-AiqsJoinMenu {
+    Write-Host (Get-AiqsText 'join.menu.title')
+    Write-Host (Get-AiqsText 'join.menu.option1')
+    Write-Host (Get-AiqsText 'join.menu.option2')
+    Write-Host (Get-AiqsText 'join.menu.prompt')
+}
+
+function Read-AiqsMenuChoice {
+    param([bool]$AllowStdin)
+
+    $prompt = Get-AiqsText 'join.menu.prompt'
+    $invalidCount = 0
+    while ($true) {
+        $result = Read-AiqsMenuInputLine -AllowStdin $AllowStdin
+        if (-not [bool]$result.Ok) {
+            Write-Host (Get-AiqsText 'join.mode.eof_default')
+            return 'long'
+        }
+        $value = ([string]$result.Line).Trim()
+        if ($value.Length -eq 0 -or $value -eq '1') {
+            return 'long'
+        }
+        if ($value -eq '2') {
+            return 'temp'
+        }
+        $invalidCount = $invalidCount + 1
+        if ($invalidCount -ge 3) {
+            Write-Host (Get-AiqsText 'join.mode.too_many_invalid')
+            return 'long'
+        }
+        Write-Host (Get-AiqsText 'join.mode.invalid_input')
+        Write-Host $prompt
+    }
+}
+
+function Resolve-AiqsJoinMode {
+    param(
+        [bool]$DryRun,
+        [bool]$NonInteractive
+    )
+
+    $rawEnv = [string]$env:AIQS_JOIN_MODE
+    $envMode = ''
+    if (-not [string]::IsNullOrWhiteSpace($rawEnv)) {
+        $normalized = $rawEnv.Trim().ToLowerInvariant()
+        if ($normalized -eq 'long') {
+            $envMode = 'long'
+        } elseif ($normalized -eq 'temp') {
+            $envMode = 'temp'
+        } else {
+            Write-Host (Get-AiqsText 'join.mode.env_invalid')
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($envMode)) {
+        Write-Host (Get-AiqsText 'join.mode.env_reason')
+        Write-Host ((Get-AiqsText 'join.mode.canonical') -f (Get-AiqsJoinModeLabel -Mode $envMode))
+        return $envMode
+    }
+    if ($NonInteractive) {
+        Write-Host (Get-AiqsText 'join.mode.noninteractive_default')
+        Write-Host ((Get-AiqsText 'join.mode.canonical') -f (Get-AiqsJoinModeLabel -Mode 'long'))
+        return 'long'
+    }
+    if ($DryRun) {
+        Show-AiqsJoinMenu
+        if (Test-AiqsInputFileAvailable) {
+            $choice = Read-AiqsMenuChoice -AllowStdin $false
+            Write-Host (Get-AiqsText 'join.mode.dryrun_hook_reason')
+            Write-Host ((Get-AiqsText 'join.mode.canonical') -f (Get-AiqsJoinModeLabel -Mode $choice))
+            return $choice
+        }
+        $stdinRedirected = $false
+        try {
+            $stdinRedirected = [bool][Console]::IsInputRedirected
+        } catch {
+            $stdinRedirected = $false
+        }
+        if ($stdinRedirected) {
+            Write-Host (Get-AiqsText 'join.mode.dryrun_redirected_default')
+        } else {
+            Write-Host (Get-AiqsText 'join.mode.dryrun_default')
+        }
+        Write-Host ((Get-AiqsText 'join.mode.canonical') -f (Get-AiqsJoinModeLabel -Mode 'long'))
+        return 'long'
+    }
+    Show-AiqsJoinMenu
+    $choice = Read-AiqsMenuChoice -AllowStdin $true
+    Write-Host ((Get-AiqsText 'join.mode.selected') -f (Get-AiqsJoinModeLabel -Mode $choice))
+    return $choice
+}
+
+function Read-AiqsChatLine {
+    param([string]$Prompt)
+
+    if (Test-AiqsInputFileAvailable) {
+        $result = Read-AiqsInputFileLine
+        if (-not [bool]$result.Ok) {
+            return $null
+        }
+        $line = [string]$result.Line
+        Write-Host ((Get-AiqsText 'chat.user_echo') -f $line)
+        return $line
+    }
+    try {
+        if ([Console]::IsInputRedirected) {
+            $line = [Console]::In.ReadLine()
+            if ($null -eq $line) {
+                return $null
+            }
+            Write-Host ((Get-AiqsText 'chat.user_echo') -f $line)
+            return [string]$line
+        }
+    } catch {
+    }
+    try {
+        $value = Read-Host $Prompt
+        if ($null -eq $value) {
+            return $null
+        }
+        return [string]$value
+    } catch {
+        return $null
+    }
+}
 
 $scriptFileMode = $false
 try {
@@ -17,7 +575,12 @@ $isDryRun = ([string]$env:AIQS_DRYRUN -eq '1')
 $isNonInteractive = ([string]$env:AIQS_NONINTERACTIVE -eq '1')
 $elevationAttempted = [string]$env:AIQS_ELEVATION_ATTEMPTED
 $apiKey = [string]$env:AIQS_API_KEY
-$tsAuthKey = [string]$env:AIQS_TS_AUTHKEY
+$tsAuthKeyLegacy = [string]$env:AIQS_TS_AUTHKEY
+$tsAuthKeyLong = [string]$env:AIQS_TS_AUTHKEY_LONG
+$tsAuthKeyTemp = [string]$env:AIQS_TS_AUTHKEY_TEMP
+$joinMode = 'long'
+$effectiveTsAuthKey = ''
+$allSecrets = @()
 $exitCode = 0
 $worker = $null
 $context = $null
@@ -26,7 +589,11 @@ $innerLines = $null
 $encodedCommand = $null
 $launchArguments = $null
 $escapedApiKey = $null
-$escapedTsAuthKey = $null
+$escapedTsAuthKeyLegacy = $null
+$escapedTsAuthKeyLong = $null
+$escapedTsAuthKeyTemp = $null
+$escapedJoinMode = $null
+$escapedHostnameSuffix = $null
 
 $canonicalScriptUrl = 'https://raw.githubusercontent.com/agents-group/ai-quick-start/main/setup.ps1'
 $chatEndpoint = 'https://newapi.dapeng.uno/v1/chat/completions'
@@ -34,13 +601,11 @@ $chatModel = 'workbuddy/deepseek-v4.1-flash'
 $museKeyPath = 'C:\ProgramData\ssh\administrators_authorized_keys'
 
 function Remove-AiqsEnvSecrets {
-    try {
-        [Environment]::SetEnvironmentVariable('AIQS_API_KEY', $null, 'Process')
-    } catch {
-    }
-    try {
-        [Environment]::SetEnvironmentVariable('AIQS_TS_AUTHKEY', $null, 'Process')
-    } catch {
+    foreach ($name in @('AIQS_API_KEY', 'AIQS_TS_AUTHKEY', 'AIQS_TS_AUTHKEY_LONG', 'AIQS_TS_AUTHKEY_TEMP')) {
+        try {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        } catch {
+        }
     }
 }
 
@@ -59,7 +624,7 @@ function Get-AiqsRedactedText {
         foreach ($secretValue in $Secrets) {
             $secret = [string]$secretValue
             if (-not [string]::IsNullOrEmpty($secret)) {
-                $result = $result.Replace($secret, '[redacted]')
+                $result = $result.Replace($secret, (Get-AiqsText 'redacted'))
             }
         }
     }
@@ -89,13 +654,21 @@ function Get-AiqsStateMarker {
 }
 
 function New-AiqsState {
+    param([string]$JoinMode = 'long')
+
+    $mode = 'long'
+    if ($JoinMode -eq 'temp') {
+        $mode = 'temp'
+    }
+    $modeLabel = Get-AiqsJoinModeLabel -Mode $mode
+
     $steps = New-Object System.Collections.ArrayList
-    [void]$steps.Add(@{ name = 'Administrator rights'; state = 'pending'; detail = 'Pending' })
-    [void]$steps.Add(@{ name = 'Install Tailscale'; state = 'pending'; detail = 'Pending' })
-    [void]$steps.Add(@{ name = 'Join tailnet'; state = 'pending'; detail = 'Pending' })
-    [void]$steps.Add(@{ name = 'Install/start OpenSSH Server'; state = 'pending'; detail = 'Pending' })
-    [void]$steps.Add(@{ name = 'Add Muse SSH public key'; state = 'pending'; detail = 'Pending' })
-    [void]$steps.Add(@{ name = 'Connection summary'; state = 'pending'; detail = 'Pending' })
+    [void]$steps.Add(@{ name = (Get-AiqsText 'step.admin'); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
+    [void]$steps.Add(@{ name = (Get-AiqsText 'step.tailscale'); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
+    [void]$steps.Add(@{ name = ((Get-AiqsText 'step.join') + ((Get-AiqsText 'join.host_suffix') -f $modeLabel)); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
+    [void]$steps.Add(@{ name = (Get-AiqsText 'step.ssh'); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
+    [void]$steps.Add(@{ name = (Get-AiqsText 'step.key'); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
+    [void]$steps.Add(@{ name = (Get-AiqsText 'step.summary'); state = 'pending'; detail = (Get-AiqsText 'state.pending') })
 
     $summary = @{
         hostname = ''
@@ -107,12 +680,16 @@ function New-AiqsState {
         keyPresent = $false
         keyPath = $museKeyPath
         block = ''
+        joinMode = $mode
+        joinModeLabel = $modeLabel
     }
 
     $state = [hashtable]::Synchronized(@{
         sync = (New-Object -TypeName System.Object)
         steps = $steps.ToArray()
         summary = $summary
+        joinMode = $mode
+        joinModeLabel = $modeLabel
         complete = $false
         success = $false
         version = 0
@@ -144,6 +721,8 @@ function Get-AiqsSnapshot {
         return @{
             steps = $stepsCopy.ToArray()
             summary = $summaryCopy
+            joinMode = [string]$State['joinMode']
+            joinModeLabel = [string]$State['joinModeLabel']
             complete = [bool]$State['complete']
             success = [bool]$State['success']
             version = [int]$State['version']
@@ -184,31 +763,40 @@ function Set-AiqsStateAborted {
                 try {
                     $hostName = [Net.Dns]::GetHostName()
                 } catch {
-                    $hostName = 'unknown'
+                    $hostName = Get-AiqsText 'status.unknown'
                 }
             }
             $userName = [string]$env:USERNAME
             if ([string]::IsNullOrWhiteSpace($userName)) {
-                $userName = 'user'
+                $userName = Get-AiqsText 'status.user_fallback'
             }
 
+            $modeLabel = ''
+            try {
+                $modeLabel = [string]$State['joinModeLabel']
+            } catch {
+                $modeLabel = ''
+            }
             $blockLines = @(
-                'AI Quick Start - Connection Summary',
-                ('Hostname: ' + $hostName),
-                ('User: ' + $userName),
-                'Tailscale IPv4: unavailable',
-                'sshd: unknown / unknown',
-                'Muse key: unknown (administrators_authorized_keys)',
-                'SSH: unavailable',
-                ('Setup error: ' + $safeMessage),
-                'Note: administrators_authorized_keys applies only to administrator-group accounts.'
+                (Get-AiqsText 'summary.title'),
+                ((Get-AiqsText 'summary.hostname') -f $hostName),
+                ((Get-AiqsText 'summary.user') -f $userName),
+                (Get-AiqsText 'summary.ip_unavailable'),
+                (Get-AiqsText 'summary.sshd_unknown_pair'),
+                (Get-AiqsText 'summary.muse_unknown'),
+                (Get-AiqsText 'summary.ssh_unavailable'),
+                ((Get-AiqsText 'summary.setup_error') -f $safeMessage)
             )
+            if (-not [string]::IsNullOrWhiteSpace($modeLabel)) {
+                $blockLines += ((Get-AiqsText 'summary.join_mode') -f $modeLabel)
+            }
+            $blockLines += (Get-AiqsText 'summary.note')
             $State['summary']['hostname'] = $hostName
             $State['summary']['username'] = $userName
             $State['summary']['userDisplay'] = $userName
             $State['summary']['tailscaleIp'] = ''
-            $State['summary']['sshdStatus'] = 'unknown'
-            $State['summary']['sshdStartup'] = 'unknown'
+            $State['summary']['sshdStatus'] = Get-AiqsText 'status.unknown'
+            $State['summary']['sshdStartup'] = Get-AiqsText 'status.unknown'
             $State['summary']['keyPresent'] = $false
             $State['summary']['block'] = ($blockLines -join [Environment]::NewLine)
             $State['error'] = $safeMessage
@@ -337,7 +925,7 @@ function Sync-AiqsWorkerState {
     if (-not $snapshot.complete) {
         $message = $workerError
         if ([string]::IsNullOrWhiteSpace($message)) {
-            $message = 'Setup background worker ended unexpectedly.'
+            $message = Get-AiqsText 'worker.unexpected_end'
         }
         Set-AiqsStateAborted -State $State -Message $message -Secrets $Secrets
     }
@@ -348,6 +936,9 @@ function Start-AiqsSetupWorker {
         [object]$State,
         [string]$ApiKey,
         [string]$TsAuthKey,
+        [string]$JoinMode,
+        [object[]]$Secrets,
+        [hashtable]$Strings,
         [bool]$DryRun,
         [bool]$NonInteractive,
         [bool]$AlreadyCheckedAdmin
@@ -360,7 +951,7 @@ function Start-AiqsSetupWorker {
     } else {
         $functionText = "function Invoke-AiqsSetupWorker {`n" + $rawDefinition + "`n}"
     }
-    $invokeLine = 'Invoke-AiqsSetupWorker -State $args[0] -ApiKey ([string]$args[1]) -TsAuthKey ([string]$args[2]) -DryRun ($args[3] -eq 1) -NonInteractive ($args[4] -eq 1) -AlreadyCheckedAdmin ($args[5] -eq 1)'
+    $invokeLine = 'Invoke-AiqsSetupWorker -State $args[0] -ApiKey ([string]$args[1]) -TsAuthKey ([string]$args[2]) -DryRun ($args[3] -eq 1) -NonInteractive ($args[4] -eq 1) -AlreadyCheckedAdmin ($args[5] -eq 1) -JoinMode ([string]$args[6]) -Secrets $args[7] -Strings $args[8]'
     $runner = $functionText + "`n" + $invokeLine
 
     $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
@@ -388,6 +979,9 @@ function Start-AiqsSetupWorker {
         } else {
             [void]$powerShell.AddArgument(0)
         }
+        [void]$powerShell.AddArgument([string]$JoinMode)
+        [void]$powerShell.AddArgument([object[]]$Secrets)
+        [void]$powerShell.AddArgument($Strings)
 
         $handle = $powerShell.BeginInvoke()
         return @{
@@ -468,6 +1062,10 @@ function Scrub-AiqsHistoryFile {
             $shouldScrub = $false
             if ($line.IndexOf('AIQS_API_KEY', [System.StringComparison]::Ordinal) -ge 0) {
                 $shouldScrub = $true
+            } elseif ($line.IndexOf('AIQS_TS_AUTHKEY_LONG', [System.StringComparison]::Ordinal) -ge 0) {
+                $shouldScrub = $true
+            } elseif ($line.IndexOf('AIQS_TS_AUTHKEY_TEMP', [System.StringComparison]::Ordinal) -ge 0) {
+                $shouldScrub = $true
             } elseif ($line.IndexOf('AIQS_TS_AUTHKEY', [System.StringComparison]::Ordinal) -ge 0) {
                 $shouldScrub = $true
             } else {
@@ -518,7 +1116,10 @@ function Invoke-AiqsSetupWorker {
         [string]$TsAuthKey,
         [bool]$DryRun,
         [bool]$NonInteractive,
-        [bool]$AlreadyCheckedAdmin
+        [bool]$AlreadyCheckedAdmin,
+        [string]$JoinMode = 'long',
+        [object[]]$Secrets = @(),
+        [hashtable]$Strings = @{}
     )
 
     $ProgressPreference = 'SilentlyContinue'
@@ -534,6 +1135,55 @@ function Invoke-AiqsSetupWorker {
     $sshStepOk = $false
     $keyStepOk = $false
     $isAdmin = $false
+    $mode = 'long'
+    if ($JoinMode -eq 'temp') {
+        $mode = 'temp'
+    }
+
+    function Get-Text {
+        param([string]$Key)
+
+        if ($null -ne $Strings -and $Strings.ContainsKey($Key)) {
+            return [string]$Strings[$Key]
+        }
+        return $Key
+    }
+
+    function Get-JoinModeLabel {
+        param([string]$Value)
+
+        if ($Value -eq 'temp') {
+            return (Get-Text 'join.mode.temp')
+        }
+        return (Get-Text 'join.mode.long')
+    }
+
+    function Get-ServiceStatusLabel {
+        param([string]$Value)
+
+        switch ($Value) {
+            'Running' { return (Get-Text 'status.running') }
+            'Stopped' { return (Get-Text 'status.stopped') }
+            'StartPending' { return (Get-Text 'status.start_pending') }
+            'StopPending' { return (Get-Text 'status.stop_pending') }
+            'Paused' { return (Get-Text 'status.paused') }
+            default { return $Value }
+        }
+    }
+
+    function Get-ServiceStartupLabel {
+        param([string]$Value)
+
+        switch ($Value) {
+            'Auto' { return (Get-Text 'status.automatic') }
+            'Automatic' { return (Get-Text 'status.automatic') }
+            'Manual' { return (Get-Text 'status.manual') }
+            'Disabled' { return (Get-Text 'status.disabled') }
+            default { return $Value }
+        }
+    }
+
+    $modeLabel = Get-JoinModeLabel -Value $mode
 
     function Protect-SecretText {
         param([AllowNull()][string]$Text)
@@ -542,10 +1192,10 @@ function Invoke-AiqsSetupWorker {
             return ''
         }
         $result = $Text
-        foreach ($secretValue in @($ApiKey, $TsAuthKey)) {
+        foreach ($secretValue in (@($Secrets) + @($ApiKey, $TsAuthKey))) {
             $secret = [string]$secretValue
             if (-not [string]::IsNullOrEmpty($secret)) {
-                $result = $result.Replace($secret, '[redacted]')
+                $result = $result.Replace($secret, (Get-Text 'redacted'))
             }
         }
         return $result
@@ -568,10 +1218,7 @@ function Invoke-AiqsSetupWorker {
         $sync = $State['sync']
         [System.Threading.Monitor]::Enter($sync)
         try {
-            $safeDetail = $Detail
-            if (-not $DryRun) {
-                $safeDetail = Protect-SecretText -Text $Detail
-            }
+            $safeDetail = Protect-SecretText -Text $Detail
             $State['steps'][$Index]['state'] = $NewState
             $State['steps'][$Index]['detail'] = $safeDetail
             $State['version'] = [int]$State['version'] + 1
@@ -761,12 +1408,12 @@ function Invoke-AiqsSetupWorker {
 
         $result = Invoke-ProcessCapture -FilePath $ExePath -Arguments 'version' -TimeoutMs 15000
         if ($result.TimedOut) {
-            return @{ Ok = $false; Version = ''; Error = 'version check timed out' }
+            return @{ Ok = $false; Version = ''; Error = (Get-Text 'tailscale.version_timeout') }
         }
         if ($result.ExitCode -ne 0) {
             $message = Short-Text -Text (($result.StdErr + ' ' + $result.StdOut).Trim()) -MaxLength 240
             if ([string]::IsNullOrWhiteSpace($message)) {
-                $message = 'exit code ' + $result.ExitCode
+                $message = ((Get-Text 'exit_code') -f $result.ExitCode)
             }
             return @{ Ok = $false; Version = ''; Error = $message }
         }
@@ -776,7 +1423,7 @@ function Invoke-AiqsSetupWorker {
                 return @{ Ok = $true; Version = $line.Trim(); Error = '' }
             }
         }
-        return @{ Ok = $false; Version = ''; Error = 'empty version output' }
+        return @{ Ok = $false; Version = ''; Error = (Get-Text 'tailscale.version_empty') }
     }
 
     function Get-TailscaleArchitecture {
@@ -788,7 +1435,7 @@ function Invoke-AiqsSetupWorker {
             'AMD64' { return 'amd64' }
             'ARM64' { return 'arm64' }
             'X86' { return 'x86' }
-            default { throw ('Unsupported processor architecture: ' + $architecture) }
+            default { throw ((Get-Text 'arch.unsupported') -f $architecture) }
         }
     }
 
@@ -809,7 +1456,7 @@ function Invoke-AiqsSetupWorker {
                     Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
                 }
 
-                Set-Step 1 'running' ("Downloading Tailscale MSI (attempt $attempt of 3)...")
+                Set-Step 1 'running' ((Get-Text 'download.start') -f $attempt)
                 [Net.HttpWebRequest]$request = [Net.WebRequest]::Create($Url)
                 $request.Method = 'GET'
                 $request.Timeout = 30000
@@ -851,26 +1498,26 @@ function Invoke-AiqsSetupWorker {
                             if ($percent -gt 100) {
                                 $percent = 100
                             }
-                            Set-Step 1 'running' ("Downloading Tailscale MSI: $megabytes MB ($percent%)")
+                            Set-Step 1 'running' ((Get-Text 'download.progress_percent') -f $megabytes, $percent)
                         } else {
-                            Set-Step 1 'running' ("Downloading Tailscale MSI: $megabytes MB")
+                            Set-Step 1 'running' ((Get-Text 'download.progress') -f $megabytes)
                         }
                     }
                 }
 
                 if ($totalRead -le 0) {
-                    throw 'Downloaded file is empty.'
+                    throw (Get-Text 'download.empty')
                 }
                 if ($totalLength -gt 0 -and $totalRead -ne $totalLength) {
-                    throw 'Downloaded MSI size did not match Content-Length.'
+                    throw (Get-Text 'download.size_mismatch')
                 }
                 return
             } catch {
                 $safeError = Short-Text -Text $_.Exception.Message -MaxLength 240
                 if ($attempt -ge 3) {
-                    throw ('Tailscale MSI download failed after 3 attempts: ' + $safeError)
+                    throw ((Get-Text 'download.failed') -f $safeError)
                 }
-                Set-Step 1 'running' ("Download attempt $attempt failed; retrying...")
+                Set-Step 1 'running' ((Get-Text 'download.retry') -f $attempt)
                 Start-Sleep -Seconds (2 * $attempt)
             } finally {
                 if ($null -ne $fileStream) {
@@ -901,10 +1548,10 @@ function Invoke-AiqsSetupWorker {
     function Install-OrFindTailscale {
         $existing = Find-TailscaleExe
         if (-not [string]::IsNullOrWhiteSpace($existing)) {
-            Set-Step 1 'running' 'Checking existing Tailscale installation...'
+            Set-Step 1 'running' (Get-Text 'tailscale.checking_existing')
             $versionResult = Get-TailscaleVersion -ExePath $existing
             if (-not $versionResult.Ok) {
-                throw ('Tailscale is present but version check failed: ' + $versionResult.Error)
+                throw ((Get-Text 'tailscale.version_failed_present') -f $versionResult.Error)
             }
             return @{
                 Exe = $existing
@@ -924,25 +1571,25 @@ function Invoke-AiqsSetupWorker {
 
         try {
             Download-TailscaleMsi -Url $url -Destination $tempPath
-            Set-Step 1 'running' 'Installing Tailscale silently...'
+            Set-Step 1 'running' (Get-Text 'tailscale.installing')
             $installArguments = '/i "' + $tempPath + '" /qn /norestart TS_NOLAUNCH=1 TS_UNATTENDEDMODE=always'
             $installResult = Invoke-ProcessCapture -FilePath 'msiexec.exe' -Arguments $installArguments -TimeoutMs 600000
             if ($installResult.TimedOut) {
-                throw 'Tailscale installer timed out.'
+                throw (Get-Text 'tailscale.installer_timeout')
             }
             if ($installResult.ExitCode -notin @(0, 1641, 3010)) {
                 $installError = Short-Text -Text (($installResult.StdErr + ' ' + $installResult.StdOut).Trim()) -MaxLength 240
                 if ([string]::IsNullOrWhiteSpace($installError)) {
-                    $installError = 'exit code ' + $installResult.ExitCode
+                    $installError = ((Get-Text 'exit_code') -f $installResult.ExitCode)
                 }
-                throw ('Tailscale installer failed: ' + $installError)
+                throw ((Get-Text 'tailscale.installer_failed') -f $installError)
             }
 
             $rebootRequired = ($installResult.ExitCode -eq 1641 -or $installResult.ExitCode -eq 3010)
             if ($rebootRequired) {
-                Set-Step 1 'running' 'Tailscale installed (reboot requested); waiting for binary...'
+                Set-Step 1 'running' (Get-Text 'tailscale.installed_reboot_wait')
             } else {
-                Set-Step 1 'running' 'Waiting for Tailscale to become ready...'
+                Set-Step 1 'running' (Get-Text 'tailscale.waiting_ready')
             }
 
             $deadline = (Get-Date).AddSeconds(60)
@@ -975,9 +1622,9 @@ function Invoke-AiqsSetupWorker {
             }
 
             if ($rebootRequired) {
-                throw ('Tailscale installation requested a reboot and was not fully ready within 60 seconds. ' + $lastVersionError)
+                throw ((Get-Text 'tailscale.reboot_not_ready') -f $lastVersionError)
             }
-            throw ('Tailscale was installed but did not become ready within 60 seconds. ' + $lastVersionError)
+            throw ((Get-Text 'tailscale.not_ready') -f $lastVersionError)
         } finally {
             if (Test-Path -LiteralPath $tempPath) {
                 try {
@@ -995,7 +1642,7 @@ function Invoke-AiqsSetupWorker {
         $safeError = Short-Text -Text ([string]$result.StdErr.Trim()) -MaxLength 300
         if ([string]::IsNullOrWhiteSpace([string]$result.StdOut)) {
             if ([string]::IsNullOrWhiteSpace($safeError)) {
-                $safeError = 'status command returned no data'
+                $safeError = Get-Text 'tailscale.status_no_data'
             }
             return @{ Ok = $false; Status = $null; Error = $safeError }
         }
@@ -1004,7 +1651,7 @@ function Invoke-AiqsSetupWorker {
             return @{ Ok = $true; Status = $statusObject; Error = $safeError }
         } catch {
             $parseError = Short-Text -Text $_.Exception.Message -MaxLength 200
-            return @{ Ok = $false; Status = $null; Error = ('invalid status JSON: ' + $parseError) }
+            return @{ Ok = $false; Status = $null; Error = ((Get-Text 'tailscale.status_invalid_json') -f $parseError) }
         }
     }
 
@@ -1072,6 +1719,29 @@ function Invoke-AiqsSetupWorker {
         if ([string]::IsNullOrWhiteSpace($value)) {
             $value = 'aiqs-pc'
         }
+        $suffix = [string]$env:AIQS_HOSTNAME_SUFFIX
+        if (-not [string]::IsNullOrWhiteSpace($suffix)) {
+            $cleanSuffix = $suffix.ToLowerInvariant()
+            $cleanSuffix = $cleanSuffix -replace '[^a-z0-9-]', '-'
+            $cleanSuffix = $cleanSuffix -replace '-{2,}', '-'
+            $cleanSuffix = $cleanSuffix.Trim('-')
+            if (-not [string]::IsNullOrWhiteSpace($cleanSuffix)) {
+                if ($cleanSuffix.Length -gt 20) {
+                    $cleanSuffix = $cleanSuffix.Substring(0, 20).TrimEnd('-')
+                }
+                $maxBase = 63 - 1 - $cleanSuffix.Length
+                if ($maxBase -lt 1) {
+                    $maxBase = 1
+                }
+                if ($value.Length -gt $maxBase) {
+                    $value = $value.Substring(0, $maxBase).TrimEnd('-')
+                }
+                $value = ($value + '-' + $cleanSuffix).Trim('-')
+                if ($value.Length -gt 63) {
+                    $value = $value.Substring(0, 63).TrimEnd('-')
+                }
+            }
+        }
         return $value
     }
 
@@ -1101,7 +1771,7 @@ function Invoke-AiqsSetupWorker {
             }
         }
 
-        Set-Step 2 'running' 'Checking current tailnet connection...'
+        Set-Step 2 'running' (Get-Text 'join.checking')
         $initialStatus = Get-TailscaleStatus -ExePath $ExePath
         if ($initialStatus.Ok) {
             $initialState = ''
@@ -1113,12 +1783,12 @@ function Invoke-AiqsSetupWorker {
             $initialIp = Get-TailscaleIPv4FromStatus -StatusObject $initialStatus.Status
             if ($initialState -eq 'Running' -and -not [string]::IsNullOrWhiteSpace($initialIp)) {
                 $existingHost = Get-TailscaleHostFromStatus -StatusObject $initialStatus.Status
-                $detail = 'Already connected: ' + $initialIp
+                $detail = ((Get-Text 'join.already_connected') -f $initialIp)
                 if (-not [string]::IsNullOrWhiteSpace($existingHost)) {
-                    $detail += ' (' + $existingHost + ')'
+                    $detail += ((Get-Text 'join.host_suffix') -f $existingHost)
                 }
                 if (Enable-UnattendedBestEffort -ExePath $ExePath) {
-                    $detail += '; unattended enabled'
+                    $detail += (Get-Text 'join.unattended_suffix')
                 }
                 return @{
                     Skipped = $true
@@ -1130,14 +1800,20 @@ function Invoke-AiqsSetupWorker {
         }
 
         if ([string]::IsNullOrWhiteSpace($TsAuthKey)) {
-            throw 'AIQS_TS_AUTHKEY is required to join the tailnet.'
+            if ($mode -eq 'temp') {
+                throw (Get-Text 'join.missing_key_temp')
+            }
+            throw (Get-Text 'join.missing_key_long')
         }
         if ($TsAuthKey -match '[\s\x00-\x1F"]') {
-            throw 'AIQS_TS_AUTHKEY contains unsupported whitespace, quotes, or control characters.'
+            if ($mode -eq 'temp') {
+                throw (Get-Text 'join.invalid_key_temp')
+            }
+            throw (Get-Text 'join.invalid_key_long')
         }
 
         $hostName = Get-SanitizedHostname
-        Set-Step 2 'running' ("Joining tailnet as $hostName...")
+        Set-Step 2 'running' ((Get-Text 'join.joining') -f $modeLabel, $hostName)
 
         $helpResult = Invoke-ProcessCapture -FilePath $ExePath -Arguments 'up --help' -TimeoutMs 10000
         $helpText = [string]$helpResult.StdOut + ' ' + [string]$helpResult.StdErr
@@ -1155,7 +1831,7 @@ function Invoke-AiqsSetupWorker {
         }
 
         $upResult = Invoke-ProcessCapture -FilePath $ExePath -Arguments $upArguments -TimeoutMs $upTimeout
-        $lastState = 'unknown'
+        $lastState = Get-Text 'status.unknown'
         $lastError = Short-Text -Text (($upResult.StdErr + ' ' + $upResult.StdOut).Trim()) -MaxLength 260
 
         $statusAfterUp = Get-TailscaleStatus -ExePath $ExePath
@@ -1163,17 +1839,17 @@ function Invoke-AiqsSetupWorker {
             try {
                 $lastState = [string]$statusAfterUp.Status.BackendState
             } catch {
-                $lastState = 'unknown'
+                $lastState = Get-Text 'status.unknown'
             }
             $ipAfterUp = Get-TailscaleIPv4FromStatus -StatusObject $statusAfterUp.Status
             if ($lastState -eq 'Running' -and -not [string]::IsNullOrWhiteSpace($ipAfterUp)) {
                 $statusHost = Get-TailscaleHostFromStatus -StatusObject $statusAfterUp.Status
-                $detail = 'Joined tailnet: ' + $ipAfterUp
+                $detail = ((Get-Text 'join.joined') -f $modeLabel, $ipAfterUp)
                 if (-not [string]::IsNullOrWhiteSpace($statusHost)) {
-                    $detail += ' (' + $statusHost + ')'
+                    $detail += ((Get-Text 'join.host_suffix') -f $statusHost)
                 }
                 if (Enable-UnattendedBestEffort -ExePath $ExePath) {
-                    $detail += '; unattended enabled'
+                    $detail += (Get-Text 'join.unattended_suffix')
                 }
                 return @{
                     Skipped = $false
@@ -1187,12 +1863,12 @@ function Invoke-AiqsSetupWorker {
         }
 
         if (-not $upResult.TimedOut -and $upResult.ExitCode -ne 0) {
-            $detail = 'tailnet join failed (exit ' + $upResult.ExitCode + ')'
+            $detail = ((Get-Text 'join.failed') -f $upResult.ExitCode)
             if (-not [string]::IsNullOrWhiteSpace($lastState)) {
-                $detail += '; state=' + $lastState
+                $detail += ((Get-Text 'join.failed_state') -f $lastState)
             }
             if (-not [string]::IsNullOrWhiteSpace($lastError)) {
-                $detail += '; ' + $lastError
+                $detail += ((Get-Text 'join.failed_error') -f $lastError)
             }
             throw (Short-Text -Text $detail -MaxLength 480)
         }
@@ -1203,17 +1879,17 @@ function Invoke-AiqsSetupWorker {
                 try {
                     $lastState = [string]$statusResult.Status.BackendState
                 } catch {
-                    $lastState = 'unknown'
+                    $lastState = Get-Text 'status.unknown'
                 }
                 $ip = Get-TailscaleIPv4FromStatus -StatusObject $statusResult.Status
                 if ($lastState -eq 'Running' -and -not [string]::IsNullOrWhiteSpace($ip)) {
                     $statusHost = Get-TailscaleHostFromStatus -StatusObject $statusResult.Status
-                    $detail = 'Joined tailnet: ' + $ip
+                    $detail = ((Get-Text 'join.joined') -f $modeLabel, $ip)
                     if (-not [string]::IsNullOrWhiteSpace($statusHost)) {
-                        $detail += ' (' + $statusHost + ')'
+                        $detail += ((Get-Text 'join.host_suffix') -f $statusHost)
                     }
                     if (Enable-UnattendedBestEffort -ExePath $ExePath) {
-                        $detail += '; unattended enabled'
+                        $detail += (Get-Text 'join.unattended_suffix')
                     }
                     return @{
                         Skipped = $false
@@ -1228,9 +1904,9 @@ function Invoke-AiqsSetupWorker {
             Start-Sleep -Seconds 2
         }
 
-        $timeoutDetail = 'Timed out waiting for Tailscale to join (last state: ' + $lastState + ')'
+        $timeoutDetail = ((Get-Text 'join.timeout') -f $lastState)
         if (-not [string]::IsNullOrWhiteSpace($lastError)) {
-            $timeoutDetail += '; ' + $lastError
+            $timeoutDetail += ((Get-Text 'join.failed_error') -f $lastError)
         }
         throw (Short-Text -Text $timeoutDetail -MaxLength 480)
     }
@@ -1310,7 +1986,7 @@ function Invoke-AiqsSetupWorker {
             try {
                 $rule = New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 -Profile Any -ErrorAction Stop
             } catch {
-                throw ('Failed to create OpenSSH firewall rule: ' + (Protect-SecretText -Text $_.Exception.Message))
+                throw ((Get-Text 'openssh.firewall_create_failed') -f (Protect-SecretText -Text $_.Exception.Message))
             }
         } else {
             try {
@@ -1348,16 +2024,16 @@ function Invoke-AiqsSetupWorker {
                     }
                 }
             } catch {
-                throw ('Failed to update OpenSSH firewall rule: ' + (Protect-SecretText -Text $_.Exception.Message))
+                throw ((Get-Text 'openssh.firewall_update_failed') -f (Protect-SecretText -Text $_.Exception.Message))
             }
         }
 
         $verified = Find-OpenSshFirewallRule
         if ($null -eq $verified) {
-            throw 'OpenSSH firewall rule was not found after configuration.'
+            throw (Get-Text 'openssh.firewall_missing_after')
         }
         if ([string]$verified.Enabled -ne 'True' -or [string]$verified.Direction -ne 'Inbound' -or [string]$verified.Action -ne 'Allow') {
-            throw 'OpenSSH firewall rule is not enabled, inbound, and allow.'
+            throw (Get-Text 'openssh.firewall_not_enabled')
         }
 
         $verifyFilter = $null
@@ -1367,7 +2043,7 @@ function Invoke-AiqsSetupWorker {
             $verifyFilter = $null
         }
         if ($null -eq $verifyFilter) {
-            throw 'OpenSSH firewall port filter is missing.'
+            throw (Get-Text 'openssh.firewall_port_filter_missing')
         }
         $verifyHasPort22 = $false
         foreach ($port in @($verifyFilter.LocalPort)) {
@@ -1377,7 +2053,7 @@ function Invoke-AiqsSetupWorker {
             }
         }
         if ([string]$verifyFilter.Protocol -ne 'TCP' -or -not $verifyHasPort22) {
-            throw 'OpenSSH firewall rule does not allow inbound TCP 22.'
+            throw (Get-Text 'openssh.firewall_not_tcp22')
         }
     }
 
@@ -1386,7 +2062,7 @@ function Invoke-AiqsSetupWorker {
         $service = Get-Service -Name sshd -ErrorAction SilentlyContinue
 
         if ($null -eq $service) {
-            Set-Step 3 'running' 'Installing OpenSSH Server capability (may take several minutes)...'
+            Set-Step 3 'running' (Get-Text 'openssh.installing_capability')
             try {
                 $capabilityResult = Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' -ErrorAction Stop
                 foreach ($capability in @($capabilityResult)) {
@@ -1396,14 +2072,14 @@ function Invoke-AiqsSetupWorker {
                 }
             } catch {
                 $capabilityError = Protect-SecretText -Text $_.Exception.Message
-                Set-Step 3 'running' 'Add-WindowsCapability failed; trying DISM fallback...'
+                Set-Step 3 'running' (Get-Text 'openssh.capability_failed_dism')
                 $dismResult = Invoke-ProcessCapture -FilePath 'dism.exe' -Arguments '/Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart' -TimeoutMs 600000
                 if ($dismResult.TimedOut) {
-                    throw ('OpenSSH DISM fallback timed out. Add-WindowsCapability error: ' + $capabilityError)
+                    throw ((Get-Text 'openssh.dism_timeout') -f $capabilityError)
                 }
                 if ($dismResult.ExitCode -notin @(0, 1641, 3010)) {
                     $dismText = Short-Text -Text (($dismResult.StdOut + ' ' + $dismResult.StdErr).Trim()) -MaxLength 320
-                    throw ('OpenSSH installation failed. Add-WindowsCapability: ' + $capabilityError + '; DISM exit ' + $dismResult.ExitCode + ': ' + $dismText)
+                    throw ((Get-Text 'openssh.install_failed') -f $capabilityError, $dismResult.ExitCode, $dismText)
                 }
                 if ($dismResult.ExitCode -eq 1641 -or $dismResult.ExitCode -eq 3010) {
                     $rebootNeeded = $true
@@ -1424,29 +2100,29 @@ function Invoke-AiqsSetupWorker {
 
             if ($null -eq $service) {
                 if ($rebootNeeded) {
-                    throw 'OpenSSH Server was installed but a reboot is required before the sshd service is available.'
+                    throw (Get-Text 'openssh.reboot_required_service')
                 }
-                throw 'OpenSSH Server capability installation completed but the sshd service was not found.'
+                throw (Get-Text 'openssh.service_missing_after_cap')
             }
         }
 
-        Set-Step 3 'running' 'Configuring sshd service...'
+        Set-Step 3 'running' (Get-Text 'openssh.configuring_service')
         try {
             [void](Set-Service -Name sshd -StartupType Automatic -ErrorAction Stop)
         } catch {
             $scResult = Invoke-ProcessCapture -FilePath 'sc.exe' -Arguments 'config sshd start= auto' -TimeoutMs 15000
             if ($scResult.ExitCode -ne 0) {
-                throw ('Failed to set sshd startup type: ' + (Protect-SecretText -Text $_.Exception.Message))
+                throw ((Get-Text 'openssh.set_startup_failed') -f (Protect-SecretText -Text $_.Exception.Message))
             }
         }
 
         $service = Get-Service -Name sshd -ErrorAction Stop
         if ($service.Status -ne 'Running') {
-            Set-Step 3 'running' 'Starting sshd...'
+            Set-Step 3 'running' (Get-Text 'openssh.starting_service')
             try {
                 [void](Start-Service -Name sshd -ErrorAction Stop)
             } catch {
-                throw ('Failed to start sshd: ' + (Protect-SecretText -Text $_.Exception.Message))
+                throw ((Get-Text 'openssh.start_failed') -f (Protect-SecretText -Text $_.Exception.Message))
             }
 
             $startDeadline = (Get-Date).AddSeconds(30)
@@ -1461,18 +2137,18 @@ function Invoke-AiqsSetupWorker {
 
         $service = Get-Service -Name sshd -ErrorAction SilentlyContinue
         if ($null -eq $service -or $service.Status -ne 'Running') {
-            throw 'sshd did not reach the Running state.'
+            throw (Get-Text 'openssh.service_not_running')
         }
 
         $startMode = Get-ServiceStartMode -ServiceName 'sshd'
         if ($startMode -notin @('Auto', 'Automatic')) {
-            throw ("sshd startup mode is '" + $startMode + "', expected Automatic.")
+            throw ((Get-Text 'openssh.startup_mode_invalid') -f $startMode)
         }
 
-        Set-Step 3 'running' 'Configuring OpenSSH firewall rule...'
+        Set-Step 3 'running' (Get-Text 'openssh.configuring_firewall')
         Ensure-OpenSshFirewall
 
-        Set-Step 3 'running' 'Verifying TCP 22 listener...'
+        Set-Step 3 'running' (Get-Text 'openssh.verifying_listener')
         $listenDeadline = (Get-Date).AddSeconds(30)
         $listening = $false
         while ((Get-Date) -lt $listenDeadline) {
@@ -1483,12 +2159,12 @@ function Invoke-AiqsSetupWorker {
             Start-Sleep -Seconds 1
         }
         if (-not $listening) {
-            throw 'sshd is running but TCP 22 is not listening.'
+            throw (Get-Text 'openssh.not_listening')
         }
 
-        $detail = 'sshd Running/Automatic; TCP 22 listening; firewall enabled'
+        $detail = Get-Text 'openssh.detail_ok'
         if ($rebootNeeded) {
-            $detail += ' (reboot was requested)'
+            $detail += (Get-Text 'openssh.detail_reboot')
         }
         return $detail
     }
@@ -1576,7 +2252,7 @@ function Invoke-AiqsSetupWorker {
                 $bytes = $encoding.GetBytes($newText)
                 [System.IO.File]::WriteAllBytes($keyPath, $bytes)
             } catch {
-                throw ('Failed to write administrators_authorized_keys: ' + (Protect-SecretText -Text $_.Exception.Message))
+                throw ((Get-Text 'key.write_failed') -f (Protect-SecretText -Text $_.Exception.Message))
             }
         }
 
@@ -1595,20 +2271,20 @@ function Invoke-AiqsSetupWorker {
             $aclArguments = '"' + $keyPath + '" /inheritance:r /grant:r *S-1-5-18:(F) *S-1-5-32-544:(F)'
             $aclResult = Invoke-ProcessCapture -FilePath $icaclsPath -Arguments $aclArguments -TimeoutMs 30000
             if ($aclResult.TimedOut) {
-                throw 'icacls timed out.'
+                throw (Get-Text 'key.icacls_timeout')
             }
             if ($aclResult.ExitCode -ne 0) {
                 $icaclsText = Short-Text -Text (($aclResult.StdOut + ' ' + $aclResult.StdErr).Trim()) -MaxLength 320
-                throw ('icacls failed with exit code ' + $aclResult.ExitCode + ': ' + $icaclsText)
+                throw ((Get-Text 'key.icacls_failed') -f $aclResult.ExitCode, $icaclsText)
             }
         } catch {
-            throw ('Failed to fix administrators_authorized_keys ACL: ' + (Protect-SecretText -Text $_.Exception.Message))
+            throw ((Get-Text 'key.acl_fix_failed') -f (Protect-SecretText -Text $_.Exception.Message))
         }
 
         try {
             $security = Get-Acl -LiteralPath $keyPath
             if (-not $security.AreAccessRulesProtected) {
-                throw 'ACL inheritance is still enabled.'
+                throw (Get-Text 'key.acl_inheritance')
             }
 
             $requiredSids = @('S-1-5-18', 'S-1-5-32-544')
@@ -1621,7 +2297,7 @@ function Invoke-AiqsSetupWorker {
                     $removeArguments = '"' + $keyPath + '" /remove:g *' + $sid
                     $removeResult = Invoke-ProcessCapture -FilePath $icaclsPath -Arguments $removeArguments -TimeoutMs 30000
                     if ($removeResult.ExitCode -ne 0) {
-                        throw ('icacls could not remove extra access for ' + $sid + '.')
+                        throw ((Get-Text 'key.acl_remove_failed') -f $sid)
                     }
                 }
             }
@@ -1635,7 +2311,7 @@ function Invoke-AiqsSetupWorker {
                 }
                 $sid = Get-AclSid -Rule $accessRule
                 if ($requiredSids -notcontains $sid) {
-                    throw 'ACL still grants access to an unexpected principal.'
+                    throw (Get-Text 'key.acl_unexpected_principal')
                 }
                 $rights = [string]$accessRule.FileSystemRights
                 if ($sid -eq 'S-1-5-18' -and $rights.IndexOf('FullControl', [System.StringComparison]::Ordinal) -ge 0) {
@@ -1646,21 +2322,21 @@ function Invoke-AiqsSetupWorker {
                 }
             }
             if (-not $hasSystem -or -not $hasAdmins) {
-                throw 'ACL does not grant FullControl to SYSTEM and Administrators.'
+                throw (Get-Text 'key.acl_missing_fullcontrol')
             }
         } catch {
-            throw ('Failed to verify administrators_authorized_keys ACL: ' + (Protect-SecretText -Text $_.Exception.Message))
+            throw ((Get-Text 'key.acl_verify_failed') -f (Protect-SecretText -Text $_.Exception.Message))
         }
 
         $verifyFile = Read-Utf8File -Path $keyPath
         if (-not $verifyFile.Exists -or -not (Test-MuseKeyInText -Text $verifyFile.Text)) {
-            throw 'Muse public key is not present after writing.'
+            throw (Get-Text 'key.not_present_after_write')
         }
 
         if ($alreadyPresent) {
-            return 'Already present: Muse public key; ACL restricted (admin accounts)'
+            return (Get-Text 'key.already_present')
         }
-        return 'Muse public key added; ACL restricted (admin accounts)'
+        return (Get-Text 'key.added')
     }
 
     function Get-SummaryData {
@@ -1669,13 +2345,13 @@ function Invoke-AiqsSetupWorker {
             try {
                 $hostName = [Net.Dns]::GetHostName()
             } catch {
-                $hostName = 'unknown'
+                $hostName = Get-Text 'status.unknown'
             }
         }
 
         $userName = [string]$env:USERNAME
         if ([string]::IsNullOrWhiteSpace($userName)) {
-            $userName = 'user'
+            $userName = Get-Text 'status.user_fallback'
         }
         $userDomain = [string]$env:USERDOMAIN
         $userDisplay = $userName
@@ -1697,19 +2373,15 @@ function Invoke-AiqsSetupWorker {
             }
         }
 
-        $sshdStatus = 'not installed'
-        $sshdStartup = 'unknown'
+        $sshdStatus = Get-Text 'status.not_installed'
+        $sshdStartup = Get-Text 'status.unknown'
         try {
             $service = Get-Service -Name sshd -ErrorAction SilentlyContinue
             if ($null -ne $service) {
-                $sshdStatus = [string]$service.Status
+                $sshdStatus = Get-ServiceStatusLabel -Value ([string]$service.Status)
                 $startMode = Get-ServiceStartMode -ServiceName 'sshd'
                 if (-not [string]::IsNullOrWhiteSpace($startMode)) {
-                    if ($startMode -eq 'Auto') {
-                        $sshdStartup = 'Automatic'
-                    } else {
-                        $sshdStartup = $startMode
-                    }
+                    $sshdStartup = Get-ServiceStartupLabel -Value $startMode
                 }
             }
         } catch {
@@ -1724,26 +2396,28 @@ function Invoke-AiqsSetupWorker {
         } catch {
         }
 
-        $ipDisplay = 'unavailable'
-        $sshDisplay = 'unavailable (Tailscale is not connected)'
+        $ipDisplay = Get-Text 'status.unavailable'
+        $sshDisplay = Get-Text 'status.ssh_unavailable_not_connected'
         if (-not [string]::IsNullOrWhiteSpace($ip)) {
             $ipDisplay = $ip
             $sshDisplay = 'ssh ' + $userName + '@' + $ip
         }
-        $keyDisplay = 'missing (administrators_authorized_keys)'
+        $keyDisplay = Get-Text 'status.key_missing'
         if ($keyPresent) {
-            $keyDisplay = 'present (administrators_authorized_keys)'
+            $keyDisplay = Get-Text 'status.key_present'
         }
 
+        $summaryModeLabel = Get-JoinModeLabel -Value $mode
         $blockLines = @(
-            'AI Quick Start - Connection Summary',
-            ('Hostname: ' + $hostName),
-            ('User: ' + $userDisplay),
-            ('Tailscale IPv4: ' + $ipDisplay),
-            ('sshd: ' + $sshdStatus + ' / ' + $sshdStartup),
-            ('Muse key: ' + $keyDisplay),
-            ('SSH: ' + $sshDisplay),
-            'Note: administrators_authorized_keys applies only to administrator-group accounts.'
+            (Get-Text 'summary.title'),
+            ((Get-Text 'summary.hostname') -f $hostName),
+            ((Get-Text 'summary.user') -f $userDisplay),
+            ((Get-Text 'summary.ip') -f $ipDisplay),
+            ((Get-Text 'summary.sshd') -f $sshdStatus, $sshdStartup),
+            ((Get-Text 'summary.muse') -f $keyDisplay),
+            ((Get-Text 'summary.ssh') -f $sshDisplay),
+            ((Get-Text 'summary.join_mode') -f $summaryModeLabel),
+            (Get-Text 'summary.note')
         )
 
         return @{
@@ -1756,104 +2430,110 @@ function Invoke-AiqsSetupWorker {
             keyPresent = $keyPresent
             keyPath = $keyPath
             block = ($blockLines -join [Environment]::NewLine)
+            joinMode = $mode
+            joinModeLabel = $summaryModeLabel
         }
     }
 
     try {
         if ($DryRun) {
-            $architecture = 'supported architecture'
+            $architecture = Get-Text 'dryrun.architecture_fallback'
             try {
                 $architecture = Get-TailscaleArchitecture
             } catch {
             }
 
-            Set-Step 0 'skipped' 'Dry run: would verify administrator rights'
-            Set-Step 1 'skipped' ('Dry run: would use existing Tailscale or install the ' + $architecture + ' MSI')
-            Set-Step 2 'skipped' 'Dry run: would skip if already connected, otherwise join tailnet'
-            Set-Step 3 'skipped' 'Dry run: would install/start OpenSSH Server and allow inbound TCP 22'
-            Set-Step 4 'skipped' 'Dry run: would ensure Muse public key in administrators_authorized_keys with restricted ACL'
+            Set-Step 0 'skipped' (Get-Text 'dryrun.admin')
+            Set-Step 1 'skipped' ((Get-Text 'dryrun.tailscale') -f $architecture)
+            Set-Step 2 'skipped' ((Get-Text 'dryrun.join') -f $modeLabel)
+            Set-Step 3 'skipped' (Get-Text 'dryrun.openssh')
+            Set-Step 4 'skipped' (Get-Text 'dryrun.key')
 
             $hostName = [string]$env:COMPUTERNAME
             if ([string]::IsNullOrWhiteSpace($hostName)) {
-                $hostName = 'unknown'
+                $hostName = Get-Text 'status.unknown'
             }
             $userName = [string]$env:USERNAME
             if ([string]::IsNullOrWhiteSpace($userName)) {
-                $userName = 'user'
+                $userName = Get-Text 'status.user_fallback'
             }
+            $drySummaryModeLabel = Get-JoinModeLabel -Value $mode
             $blockLines = @(
-                'AI Quick Start - Connection Summary (dry run)',
-                ('Hostname: ' + $hostName),
-                ('User: ' + $userName),
-                'Tailscale IPv4: unchanged',
-                'sshd: unchanged',
-                'Muse key: unchanged',
-                'SSH: not generated in dry run',
-                'Note: administrators_authorized_keys applies only to administrator-group accounts.'
+                (Get-Text 'summary.title_dry'),
+                ((Get-Text 'summary.hostname') -f $hostName),
+                ((Get-Text 'summary.user') -f $userName),
+                (Get-Text 'summary.ip_unchanged'),
+                (Get-Text 'summary.sshd_unchanged'),
+                (Get-Text 'summary.muse_unchanged'),
+                (Get-Text 'summary.ssh_not_generated'),
+                ((Get-Text 'summary.join_mode') -f $drySummaryModeLabel),
+                (Get-Text 'summary.note')
             )
             Set-Summary -Values @{
                 hostname = $hostName
                 username = $userName
                 userDisplay = $userName
                 tailscaleIp = ''
-                sshdStatus = 'unchanged'
-                sshdStartup = 'unchanged'
+                sshdStatus = Get-Text 'status.unchanged'
+                sshdStartup = Get-Text 'status.unchanged'
                 keyPresent = $false
                 keyPath = $keyPath
                 block = ($blockLines -join [Environment]::NewLine)
+                joinMode = $mode
+                joinModeLabel = $drySummaryModeLabel
             }
-            Set-Step 5 'done' 'Dry run complete; no changes made'
+            Set-Step 5 'done' (Get-Text 'dryrun.complete_step')
             Complete-Setup -Success $true
             return
         }
 
         if ($AlreadyCheckedAdmin) {
             $isAdmin = $true
-            Set-Step 0 'done' 'Running as administrator'
+            Set-Step 0 'done' (Get-Text 'run.admin_ok')
         } else {
             $isAdmin = Test-Admin
             if ($isAdmin) {
-                Set-Step 0 'done' 'Running as administrator'
+                Set-Step 0 'done' (Get-Text 'run.admin_ok')
             } else {
-                Set-Step 0 'failed' 'Administrator rights are required to install Tailscale and OpenSSH Server'
+                Set-Step 0 'failed' (Get-Text 'run.admin_required')
             }
         }
 
         if (-not $isAdmin) {
-            Set-Step 1 'skipped' 'Skipped: administrator rights are required'
-            Set-Step 2 'skipped' 'Skipped: administrator rights are required'
-            Set-Step 3 'skipped' 'Skipped: administrator rights are required'
-            Set-Step 4 'skipped' 'Skipped: administrator rights are required'
+            Set-Step 1 'skipped' (Get-Text 'run.skipped_admin')
+            Set-Step 2 'skipped' (Get-Text 'run.skipped_admin')
+            Set-Step 3 'skipped' (Get-Text 'run.skipped_admin')
+            Set-Step 4 'skipped' (Get-Text 'run.skipped_admin')
 
-            Set-Step 5 'running' 'Collecting connection summary...'
+            Set-Step 5 'running' (Get-Text 'run.collecting_summary')
             $summary = Get-SummaryData
             Set-Summary -Values $summary
-            Set-Step 5 'done' 'Connection summary ready; setup failed'
-            Complete-Setup -Success $false -ErrorMessage 'Administrator rights are required.'
+            Set-Step 5 'done' (Get-Text 'run.summary_ready_failed')
+            Complete-Setup -Success $false -ErrorMessage (Get-Text 'run.admin_required_error')
             return
         }
 
-        Set-Step 1 'running' 'Checking for Tailscale...'
+        Set-Step 1 'running' (Get-Text 'run.checking_tailscale')
         try {
             $tailscaleResult = Install-OrFindTailscale
             $tailscaleExe = [string]$tailscaleResult.Exe
             $tailscaleStepOk = $true
             if ($tailscaleResult.Skipped) {
-                Set-Step 1 'skipped' ('Already installed: ' + $tailscaleResult.Version)
+                Set-Step 1 'skipped' ((Get-Text 'run.already_installed') -f $tailscaleResult.Version)
             } elseif ($tailscaleResult.RebootRequired) {
-                Set-Step 1 'done' ('Installed: ' + $tailscaleResult.Version + ' (reboot required)')
+                Set-Step 1 'done' ((Get-Text 'run.installed_reboot') -f $tailscaleResult.Version)
             } else {
-                Set-Step 1 'done' ('Installed: ' + $tailscaleResult.Version)
+                Set-Step 1 'done' ((Get-Text 'run.installed') -f $tailscaleResult.Version)
             }
         } catch {
             $tailscaleStepOk = $false
             Set-Step 1 'failed' (Short-Text -Text $_.Exception.Message -MaxLength 480)
         }
 
-        Set-Step 2 'running' 'Checking tailnet connection...'
+        Set-Step 2 'running' (Get-Text 'run.checking_tailnet')
         try {
             if ([string]::IsNullOrWhiteSpace($tailscaleExe)) {
-                throw 'Cannot join tailnet: Tailscale is not installed.'
+                throw (Get-Text 'run.cannot_join_no_tailscale')
             }
             $joinResult = Join-Tailnet -ExePath $tailscaleExe
             $tailscaleIp = [string]$joinResult.Ip
@@ -1869,7 +2549,7 @@ function Invoke-AiqsSetupWorker {
             Set-Step 2 'failed' (Short-Text -Text $_.Exception.Message -MaxLength 480)
         }
 
-        Set-Step 3 'running' 'Checking OpenSSH Server...'
+        Set-Step 3 'running' (Get-Text 'run.checking_openssh')
         try {
             $sshDetail = Ensure-OpenSshServer
             $sshStepOk = $true
@@ -1879,11 +2559,11 @@ function Invoke-AiqsSetupWorker {
             Set-Step 3 'failed' (Short-Text -Text $_.Exception.Message -MaxLength 480)
         }
 
-        Set-Step 4 'running' 'Ensuring Muse public key...'
+        Set-Step 4 'running' (Get-Text 'run.ensuring_key')
         try {
             $keyDetail = Ensure-MuseKey
             $keyStepOk = $true
-            if ($keyDetail.StartsWith('Already present:', [System.StringComparison]::Ordinal)) {
+            if ($keyDetail.StartsWith((Get-Text 'key.already_present'), [System.StringComparison]::Ordinal)) {
                 Set-Step 4 'skipped' $keyDetail
             } else {
                 Set-Step 4 'done' $keyDetail
@@ -1893,15 +2573,15 @@ function Invoke-AiqsSetupWorker {
             Set-Step 4 'failed' (Short-Text -Text $_.Exception.Message -MaxLength 480)
         }
 
-        Set-Step 5 'running' 'Collecting connection summary...'
+        Set-Step 5 'running' (Get-Text 'run.collecting_summary')
         $summary = Get-SummaryData
         Set-Summary -Values $summary
 
         $overallSuccess = ($isAdmin -and $tailscaleStepOk -and $joinStepOk -and $sshStepOk -and $keyStepOk)
         if ($overallSuccess) {
-            Set-Step 5 'done' 'Connection summary ready'
+            Set-Step 5 'done' (Get-Text 'run.summary_ready')
         } else {
-            Set-Step 5 'done' 'Connection summary ready; setup finished with failures'
+            Set-Step 5 'done' (Get-Text 'run.summary_ready_failures')
         }
         Complete-Setup -Success $overallSuccess
     } catch {
@@ -1924,13 +2604,15 @@ function Invoke-AiqsSetupWorker {
         try {
             $summary = Get-SummaryData
             Set-Summary -Values $summary
-            Set-Step 5 'done' 'Connection summary ready; setup failed unexpectedly'
+            Set-Step 5 'done' (Get-Text 'run.summary_ready_unexpected')
         } catch {
         }
         Complete-Setup -Success $false -ErrorMessage $unexpected
     } finally {
         $ApiKey = $null
         $TsAuthKey = $null
+        $Secrets = $null
+        $Strings = $null
     }
 }
 
@@ -2242,6 +2924,13 @@ function Get-AiqsPanelLines {
         $step = $Snapshot.steps[$index]
         $marker = Get-AiqsStateMarker -StepState ([string]$step.state)
         $title = $marker + ' ' + ($index + 1) + '. ' + [string]$step.name
+        if ((Get-AiqsDisplayWidth -Text $title) -gt $Width) {
+            if ($Width -ge 3) {
+                $title = (Get-AiqsTextPrefixByWidth -Text $title -Width ($Width - 3)) + '...'
+            } else {
+                $title = Get-AiqsTextPrefixByWidth -Text $title -Width $Width
+            }
+        }
         $details = @()
         if (-not [string]::IsNullOrWhiteSpace([string]$step.detail)) {
             $details = @(Wrap-AiqsText -Text ([string]$step.detail) -Width $detailWidth -MaxLines 4)
@@ -2252,7 +2941,7 @@ function Get-AiqsPanelLines {
     $summaryLines = @()
     if ($Snapshot.complete) {
         $summary = $Snapshot.summary
-        $summaryLines += 'SUMMARY'
+        $summaryLines += (Get-AiqsText 'panel.summary')
 
         $userName = [string]$summary.username
         if ([string]::IsNullOrWhiteSpace($userName)) {
@@ -2262,32 +2951,42 @@ function Get-AiqsPanelLines {
         if (-not [string]::IsNullOrWhiteSpace($ip)) {
             $sshLine = 'ssh ' + $userName + '@' + $ip
         } else {
-            $sshLine = 'SSH unavailable'
+            $sshLine = Get-AiqsText 'panel.ssh_unavailable'
         }
         $summaryLines += @(Wrap-AiqsText -Text $sshLine -Width $Width -MaxLines 2)
 
         $hostValue = [string]$summary.hostname
         if ([string]::IsNullOrWhiteSpace($hostValue)) {
-            $hostValue = 'unknown'
+            $hostValue = Get-AiqsText 'status.unknown'
         }
-        $summaryLines += @(Wrap-AiqsText -Text ('Host: ' + $hostValue) -Width $Width -MaxLines 2)
+        $summaryLines += @(Wrap-AiqsText -Text ((Get-AiqsText 'panel.host') -f $hostValue) -Width $Width -MaxLines 2)
 
         $sshdStatus = [string]$summary.sshdStatus
         if ([string]::IsNullOrWhiteSpace($sshdStatus)) {
-            $sshdStatus = 'unknown'
+            $sshdStatus = Get-AiqsText 'status.unknown'
         }
         $sshdStartup = [string]$summary.sshdStartup
         if ([string]::IsNullOrWhiteSpace($sshdStartup)) {
-            $sshdStartup = 'unknown'
+            $sshdStartup = Get-AiqsText 'status.unknown'
         }
-        $summaryLines += @(Wrap-AiqsText -Text ('sshd: ' + $sshdStatus + '/' + $sshdStartup) -Width $Width -MaxLines 2)
+        $summaryLines += @(Wrap-AiqsText -Text ((Get-AiqsText 'panel.sshd') -f $sshdStatus, $sshdStartup) -Width $Width -MaxLines 2)
 
         if ([bool]$summary.keyPresent) {
-            $keyText = 'Key: present (admin accounts)'
+            $keyText = Get-AiqsText 'panel.key_present'
         } else {
-            $keyText = 'Key: missing (admin accounts)'
+            $keyText = Get-AiqsText 'panel.key_missing'
         }
         $summaryLines += @(Wrap-AiqsText -Text $keyText -Width $Width -MaxLines 2)
+
+        $modeLabel = ''
+        try {
+            $modeLabel = [string]$summary.joinModeLabel
+        } catch {
+            $modeLabel = ''
+        }
+        if (-not [string]::IsNullOrWhiteSpace($modeLabel)) {
+            $summaryLines += @(Wrap-AiqsText -Text ((Get-AiqsText 'panel.summary_join') -f $modeLabel) -Width $Width -MaxLines 2)
+        }
     }
 
     $available = [Math]::Max(1, $Height)
@@ -2332,7 +3031,7 @@ function Get-AiqsPanelLines {
     }
 
     $lines = New-Object System.Collections.ArrayList
-    [void]$lines.Add('SETUP PROGRESS')
+    [void]$lines.Add((Get-AiqsText 'panel.progress'))
     for ($index = 0; $index -lt $blocks.Count; $index++) {
         [void]$lines.Add($blocks[$index].Title)
         for ($detailIndex = 0; $detailIndex -lt $allocations[$index]; $detailIndex++) {
@@ -2366,8 +3065,8 @@ function Get-AiqsChatLines {
         $role = [string]$entry['Role']
         $prefix = ''
         switch ($role) {
-            'user' { $prefix = 'You: ' }
-            'assistant' { $prefix = 'AI: ' }
+            'user' { $prefix = (Get-AiqsText 'chat.you_prefix') }
+            'assistant' { $prefix = (Get-AiqsText 'chat.ai_prefix') }
             'notice' { $prefix = '* ' }
             default { $prefix = '' }
         }
@@ -2448,8 +3147,8 @@ function Render-AiqsSplitScreen {
         $rightText = ''
 
         if ($row -eq 0) {
-            $leftText = ' AI Quick Start | chat-only | /help /steps /exit'
-            $rightText = ' SETUP PROGRESS'
+            $leftText = (Get-AiqsText 'panel.title')
+            $rightText = (Get-AiqsText 'panel.title_progress')
         } elseif ($row -eq 1) {
             $leftText = ('-' * $leftWidth)
             $rightText = ('-' * $rightWidth)
@@ -2503,7 +3202,7 @@ function Add-AiqsNotice {
         [string]$Text
     )
 
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
     $safeText = Get-AiqsRedactedText -Text $Text -Secrets $secrets
     [void]$Context['Display'].Add(@{ Role = 'notice'; Content = $safeText; Streaming = $false })
     $Context['Dirty'] = $true
@@ -2524,9 +3223,9 @@ function Add-AiqsSummaryToDisplay {
 
     $block = [string]$Snapshot.summary.block
     if ([string]::IsNullOrWhiteSpace($block)) {
-        $block = 'Connection summary unavailable.'
+        $block = Get-AiqsText 'chat.summary_unavailable'
     }
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
     $block = Get-AiqsRedactedText -Text $block -Secrets $secrets
     [void]$Context['Display'].Add(@{ Role = 'summary'; Content = $block; Streaming = $false })
     $Context['SummaryAppended'] = $true
@@ -2536,13 +3235,13 @@ function Add-AiqsSummaryToDisplay {
 
 function Get-AiqsHelpText {
     return @(
-        'Commands:',
-        '  /help   Show this help',
-        '  /clear  Clear conversation history',
-        '  /steps  Show current setup steps and summary',
-        '  /exit   Exit chat',
-        '  /quit   Exit chat',
-        'Chat cannot execute local commands; setup runs separately.'
+        (Get-AiqsText 'help.header'),
+        (Get-AiqsText 'help.help'),
+        (Get-AiqsText 'help.clear'),
+        (Get-AiqsText 'help.steps'),
+        (Get-AiqsText 'help.exit'),
+        (Get-AiqsText 'help.quit'),
+        (Get-AiqsText 'help.footer')
     ) -join [Environment]::NewLine
 }
 
@@ -2554,7 +3253,8 @@ function Get-AiqsStepsText {
 
     $snapshot = Get-AiqsSnapshot -State $State
     $lines = New-Object System.Collections.ArrayList
-    [void]$lines.Add('Setup steps:')
+    [void]$lines.Add((Get-AiqsText 'steps.header'))
+    [void]$lines.Add(((Get-AiqsText 'join.mode.canonical') -f (Get-AiqsJoinModeLabel -Mode ([string]$snapshot.joinMode))))
     for ($index = 0; $index -lt $snapshot.steps.Length; $index++) {
         $step = $snapshot.steps[$index]
         $detail = Get-AiqsRedactedText -Text ([string]$step.detail) -Secrets $Secrets
@@ -2576,23 +3276,26 @@ function Get-AiqsSystemPrompt {
 
     $snapshot = Get-AiqsSnapshot -State $State
     $lines = New-Object System.Collections.ArrayList
-    [void]$lines.Add('You are the AI Quick Start chat assistant.')
-    [void]$lines.Add('You are chat-only. You cannot execute commands, inspect files or the computer, or change setup.')
-    [void]$lines.Add('Use only the setup snapshot below when answering setup progress questions. If a value is unavailable, say so.')
+    [void]$lines.Add((Get-AiqsText 'prompt.role'))
+    [void]$lines.Add((Get-AiqsText 'prompt.chat_only'))
+    [void]$lines.Add((Get-AiqsText 'prompt.use_snapshot'))
     [void]$lines.Add('')
-    [void]$lines.Add('Current setup snapshot:')
+    [void]$lines.Add((Get-AiqsText 'prompt.snapshot'))
+    [void]$lines.Add(((Get-AiqsText 'prompt.join_mode') -f (Get-AiqsJoinModeLabel -Mode ([string]$snapshot.joinMode))))
     for ($index = 0; $index -lt $snapshot.steps.Length; $index++) {
         $step = $snapshot.steps[$index]
         $detail = Get-AiqsRedactedText -Text ([string]$step.detail) -Secrets $Secrets
         $detail = [regex]::Replace($detail, '\r?\n', ' ')
-        [void]$lines.Add(($index + 1) + '. ' + [string]$step.name + ': ' + [string]$step.state + ' - ' + $detail)
+        $stateLabel = Get-AiqsStateLabel -StepState ([string]$step.state)
+        [void]$lines.Add(((Get-AiqsText 'prompt.step_line') -f ($index + 1), [string]$step.name, $stateLabel, $detail))
     }
     if (-not [string]::IsNullOrWhiteSpace([string]$snapshot.summary.block)) {
         [void]$lines.Add('')
         [void]$lines.Add((Get-AiqsRedactedText -Text ([string]$snapshot.summary.block) -Secrets $Secrets))
     }
     [void]$lines.Add('')
-    [void]$lines.Add('Do not claim to have performed actions or accessed anything outside this conversation.')
+    [void]$lines.Add((Get-AiqsText 'prompt.no_outside'))
+    [void]$lines.Add((Get-AiqsText 'prompt.language'))
     return ($lines.ToArray() -join "`n")
 }
 
@@ -2602,7 +3305,7 @@ function Update-AiqsUiDuringWork {
     if ($null -eq $Ui) {
         return
     }
-    Sync-AiqsWorkerState -State $Ui['State'] -Worker $Ui['Worker'] -Secrets @($Ui['ApiKey'], $Ui['TsAuthKey'])
+    Sync-AiqsWorkerState -State $Ui['State'] -Worker $Ui['Worker'] -Secrets @(Get-AiqsContextSecrets -Context $Ui)
     $snapshot = Get-AiqsSnapshot -State $Ui['State']
     if ([bool]$snapshot.complete) {
         [void](Add-AiqsSummaryToDisplay -Context $Ui -Snapshot $snapshot)
@@ -2684,10 +3387,10 @@ function Invoke-AiqsChatRequest {
         [hashtable]$AssistantEntry
     )
 
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
     if ([string]::IsNullOrWhiteSpace([string]$Context['ApiKey'])) {
         [void]$Context['Display'].Remove($AssistantEntry)
-        Add-AiqsNotice -Context $Context -Text 'Chat error: AIQS_API_KEY is not set. Setup can continue, but chat requests cannot be sent.'
+        Add-AiqsNotice -Context $Context -Text (Get-AiqsText 'chat.error_no_key')
         return
     }
 
@@ -2759,7 +3462,7 @@ function Invoke-AiqsChatRequest {
                         $request.Abort()
                     } catch {
                     }
-                    throw 'Chat request timed out while waiting for response headers.'
+                    throw (Get-AiqsText 'chat.error_headers_timeout')
                 }
                 Start-Sleep -Milliseconds 40
             }
@@ -2802,7 +3505,7 @@ function Invoke-AiqsChatRequest {
             try {
                 $parsed = $responseBody | ConvertFrom-Json -ErrorAction Stop
             } catch {
-                throw ('Chat response was not valid JSON: ' + $_.Exception.Message)
+                throw ((Get-AiqsText 'chat.error_invalid_json') -f $_.Exception.Message)
             }
             if ($null -ne $parsed -and $null -ne $parsed.error -and -not [string]::IsNullOrWhiteSpace([string]$parsed.error.message)) {
                 throw ([string]$parsed.error.message)
@@ -2817,14 +3520,14 @@ function Invoke-AiqsChatRequest {
                 }
             }
             if ([string]::IsNullOrEmpty($assistantText)) {
-                throw 'The server returned no content.'
+                throw (Get-AiqsText 'chat.error_no_content')
             }
             $safeText = Get-AiqsRedactedText -Text $assistantText -Secrets $secrets
             $AssistantEntry['Content'] = $safeText
             $AssistantEntry['Streaming'] = $false
             [void]$Context['History'].Add(@{ role = 'assistant'; content = $safeText })
             if ([string]$Context['Mode'] -eq 'linear') {
-                Write-Host ('AI: ' + $safeText)
+                Write-Host ((Get-AiqsText 'chat.ai_prefix') + $safeText)
             }
             $Context['Dirty'] = $true
             return
@@ -2840,7 +3543,7 @@ function Invoke-AiqsChatRequest {
                     return
                 }
                 if (([DateTime]::UtcNow - $lineWaitStarted).TotalSeconds -ge 120) {
-                    throw 'Chat response timed out while waiting for the next stream line.'
+                    throw (Get-AiqsText 'chat.error_stream_timeout')
                 }
                 Start-Sleep -Milliseconds 40
             }
@@ -2895,7 +3598,7 @@ function Invoke-AiqsChatRequest {
 
             if ([string]$Context['Mode'] -eq 'linear') {
                 if (-not $printedAny) {
-                    [Console]::Write('AI: ')
+                    [Console]::Write((Get-AiqsText 'chat.ai_prefix'))
                     $printedAny = $true
                 }
                 if ($safeContent.Length -gt $printedSafeLength) {
@@ -2911,7 +3614,7 @@ function Invoke-AiqsChatRequest {
         $finalSafeContent = Get-AiqsRedactedText -Text $rawContent.ToString() -Secrets $secrets
         if ([string]::IsNullOrEmpty($finalSafeContent)) {
             [void]$Context['Display'].Remove($AssistantEntry)
-            Add-AiqsNotice -Context $Context -Text 'The model returned no content.'
+            Add-AiqsNotice -Context $Context -Text (Get-AiqsText 'chat.error_model_no_content')
         } else {
             $AssistantEntry['Content'] = $finalSafeContent
             $AssistantEntry['Streaming'] = $false
@@ -2920,7 +3623,7 @@ function Invoke-AiqsChatRequest {
                 if ($printedAny) {
                     [Console]::WriteLine()
                 } else {
-                    Write-Host ('AI: ' + $finalSafeContent)
+                    Write-Host ((Get-AiqsText 'chat.ai_prefix') + $finalSafeContent)
                 }
             }
         }
@@ -2941,7 +3644,7 @@ function Invoke-AiqsChatRequest {
                 [Console]::WriteLine()
             }
         }
-        Add-AiqsNotice -Context $Context -Text ('Chat error: ' + $safeError)
+        Add-AiqsNotice -Context $Context -Text ((Get-AiqsText 'chat.error_prefix') -f $safeError)
         $Context['Dirty'] = $true
     } finally {
         if ($null -ne $reader) {
@@ -2973,7 +3676,7 @@ function Invoke-AiqsProcessInput {
 
     $trimmed = $Text.Trim()
     $lower = $trimmed.ToLowerInvariant()
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
 
     if ($lower -eq '/exit' -or $lower -eq '/quit') {
         $Context['ExitRequested'] = $true
@@ -2986,7 +3689,7 @@ function Invoke-AiqsProcessInput {
     if ($lower -eq '/clear') {
         $Context['History'].Clear()
         $Context['Display'].Clear()
-        Add-AiqsNotice -Context $Context -Text 'Conversation cleared.'
+        Add-AiqsNotice -Context $Context -Text (Get-AiqsText 'chat.cleared')
         $Context['Dirty'] = $true
         return $false
     }
@@ -2997,7 +3700,7 @@ function Invoke-AiqsProcessInput {
     }
     if ($trimmed.StartsWith('/', [System.StringComparison]::Ordinal)) {
         $safeCommand = Get-AiqsRedactedText -Text $trimmed -Secrets $secrets
-        Add-AiqsNotice -Context $Context -Text ('Unknown command: ' + $safeCommand + '. Type /help for available commands.')
+        Add-AiqsNotice -Context $Context -Text ((Get-AiqsText 'chat.unknown_command') -f $safeCommand)
         return $false
     }
 
@@ -3013,7 +3716,7 @@ function Invoke-AiqsProcessInput {
     } catch {
         $safeError = Get-AiqsRedactedText -Text $_.Exception.Message -Secrets $secrets
         [void]$Context['Display'].Remove($assistantEntry)
-        Add-AiqsNotice -Context $Context -Text ('Chat error: ' + $safeError)
+        Add-AiqsNotice -Context $Context -Text ((Get-AiqsText 'chat.error_prefix') -f $safeError)
     }
     return $false
 }
@@ -3058,7 +3761,7 @@ function Write-AiqsLinearChanges {
 function Update-AiqsLinearContext {
     param([hashtable]$Context)
 
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
     Sync-AiqsWorkerState -State $Context['State'] -Worker $Context['Worker'] -Secrets $secrets
     $snapshot = Write-AiqsLinearChanges -State $Context['State'] -Printed $Context['PrintedSteps'] -Secrets $secrets
     [void](Add-AiqsSummaryToDisplay -Context $Context -Snapshot $snapshot)
@@ -3140,10 +3843,10 @@ function Invoke-AiqsLinearChat {
     param([hashtable]$Context)
 
     $Context['Mode'] = 'linear'
-    $secrets = @($Context['ApiKey'], $Context['TsAuthKey'])
+    $secrets = @(Get-AiqsContextSecrets -Context $Context)
     Write-Host ''
-    Write-Host 'AI Quick Start chat (linear mode). Setup runs in the background when available.'
-    Write-Host 'Chat cannot execute local commands. Type /help for commands.'
+    Write-Host (Get-AiqsText 'chat.linear_intro1')
+    Write-Host (Get-AiqsText 'chat.linear_intro2')
     Write-Host ''
 
     $snapshot = Write-AiqsLinearChanges -State $Context['State'] -Printed $Context['PrintedSteps'] -Secrets $secrets -ForceAll
@@ -3151,11 +3854,7 @@ function Invoke-AiqsLinearChat {
 
     while (-not [bool]$Context['ExitRequested']) {
         Update-AiqsLinearContext -Context $Context
-        try {
-            $line = Read-Host 'You'
-        } catch {
-            break
-        }
+        $line = Read-AiqsChatLine -Prompt (Get-AiqsText 'chat.prompt_you')
         if ($null -eq $line) {
             break
         }
@@ -3174,14 +3873,24 @@ function New-AiqsChatContext {
         [object]$State,
         [hashtable]$Worker,
         [string]$ApiKey,
-        [string]$TsAuthKey
+        [string]$TsAuthKey,
+        [object[]]$Secrets = @()
     )
 
     $display = New-Object System.Collections.ArrayList
-    [void]$display.Add(@{ Role = 'notice'; Content = 'AI Quick Start chat is ready. Setup runs in the background when available.'; Streaming = $false })
-    [void]$display.Add(@{ Role = 'notice'; Content = 'Chat is text-only. Type /help for commands.'; Streaming = $false })
+    [void]$display.Add(@{ Role = 'notice'; Content = (Get-AiqsText 'chat.ready1'); Streaming = $false })
+    [void]$display.Add(@{ Role = 'notice'; Content = (Get-AiqsText 'chat.ready2'); Streaming = $false })
+    $modeLabel = ''
+    try {
+        $modeLabel = Get-AiqsJoinModeLabel -Mode ([string]$State['joinMode'])
+    } catch {
+        $modeLabel = ''
+    }
+    if (-not [string]::IsNullOrWhiteSpace($modeLabel)) {
+        [void]$display.Add(@{ Role = 'notice'; Content = ((Get-AiqsText 'join.mode.canonical') -f $modeLabel); Streaming = $false })
+    }
     if ([string]::IsNullOrWhiteSpace($ApiKey)) {
-        [void]$display.Add(@{ Role = 'notice'; Content = 'AIQS_API_KEY is not set; chat requests will fail, but setup can continue.'; Streaming = $false })
+        [void]$display.Add(@{ Role = 'notice'; Content = (Get-AiqsText 'chat.ready_no_key'); Streaming = $false })
     }
 
     return @{
@@ -3189,6 +3898,7 @@ function New-AiqsChatContext {
         Worker = $Worker
         ApiKey = $ApiKey
         TsAuthKey = $TsAuthKey
+        Secrets = @($Secrets)
         Display = $display
         History = (New-Object System.Collections.ArrayList)
         InputBuffer = (New-Object System.Text.StringBuilder)
@@ -3226,7 +3936,7 @@ function Invoke-AiqsNonInteractiveSetup {
                 [void](Complete-AiqsWorker -Worker $Worker -Secrets $Secrets)
                 $snapshot = Get-AiqsSnapshot -State $State
                 if (-not [bool]$snapshot.complete) {
-                    Set-AiqsStateAborted -State $State -Message 'Setup worker ended without completing.' -Secrets $Secrets
+                    Set-AiqsStateAborted -State $State -Message (Get-AiqsText 'chat.worker_unexpected') -Secrets $Secrets
                     $snapshot = Get-AiqsSnapshot -State $State
                 }
                 [void](Write-AiqsLinearChanges -State $State -Printed $printed -Secrets $Secrets)
@@ -3243,20 +3953,40 @@ try {
     $handoff = $false
     $isAdmin = $false
 
+    $joinMode = Resolve-AiqsJoinMode -DryRun $isDryRun -NonInteractive $isNonInteractive
+    if ($joinMode -eq 'temp') {
+        $effectiveTsAuthKey = $tsAuthKeyTemp
+    } elseif (-not [string]::IsNullOrEmpty($tsAuthKeyLong)) {
+        $effectiveTsAuthKey = $tsAuthKeyLong
+    } else {
+        $effectiveTsAuthKey = $tsAuthKeyLegacy
+    }
+    $allSecrets = @($apiKey, $tsAuthKeyLegacy, $tsAuthKeyLong, $tsAuthKeyTemp)
+
     if (-not $isNonInteractive -and -not $isDryRun) {
         $isAdmin = Test-AiqsIsAdministrator
         if (-not $isAdmin) {
             $handoff = $true
             if ($elevationAttempted -ne '1') {
-                Write-Host 'Administrator rights are needed to install Tailscale and OpenSSH Server; Windows will ask once.'
+                Write-Host (Get-AiqsText 'top.admin_needed')
                 Remove-AiqsEnvSecrets
 
                 try {
                     $escapedApiKey = $apiKey.Replace("'", "''")
-                    $escapedTsAuthKey = $tsAuthKey.Replace("'", "''")
+                    $escapedTsAuthKeyLegacy = $tsAuthKeyLegacy.Replace("'", "''")
+                    $escapedTsAuthKeyLong = $tsAuthKeyLong.Replace("'", "''")
+                    $escapedTsAuthKeyTemp = $tsAuthKeyTemp.Replace("'", "''")
+                    $escapedJoinMode = ([string]$joinMode).Replace("'", "''")
+                    $escapedHostnameSuffix = ([string]$env:AIQS_HOSTNAME_SUFFIX).Replace("'", "''")
                     $innerLines = New-Object System.Collections.ArrayList
                     [void]$innerLines.Add("`$env:AIQS_API_KEY = '" + $escapedApiKey + "'")
-                    [void]$innerLines.Add("`$env:AIQS_TS_AUTHKEY = '" + $escapedTsAuthKey + "'")
+                    [void]$innerLines.Add("`$env:AIQS_TS_AUTHKEY = '" + $escapedTsAuthKeyLegacy + "'")
+                    [void]$innerLines.Add("`$env:AIQS_TS_AUTHKEY_LONG = '" + $escapedTsAuthKeyLong + "'")
+                    [void]$innerLines.Add("`$env:AIQS_TS_AUTHKEY_TEMP = '" + $escapedTsAuthKeyTemp + "'")
+                    [void]$innerLines.Add("`$env:AIQS_JOIN_MODE = '" + $escapedJoinMode + "'")
+                    if (-not [string]::IsNullOrWhiteSpace($escapedHostnameSuffix)) {
+                        [void]$innerLines.Add("`$env:AIQS_HOSTNAME_SUFFIX = '" + $escapedHostnameSuffix + "'")
+                    }
                     [void]$innerLines.Add("`$env:AIQS_ELEVATION_ATTEMPTED = '1'")
                     if ($isDryRun) {
                         [void]$innerLines.Add("`$env:AIQS_DRYRUN = '1'")
@@ -3270,15 +4000,15 @@ try {
 
                     $launchArguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + $encodedCommand
                     Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $launchArguments -ErrorAction Stop | Out-Null
-                    Write-Host 'Handed off to the elevated PowerShell window. You can close this window.'
+                    Write-Host (Get-AiqsText 'top.handed_off')
                     $exitCode = 0
                 } catch {
-                    Write-Host 'Elevation was cancelled, UAC was declined, or elevation failed. No changes were made.'
+                    Write-Host (Get-AiqsText 'top.elevation_failed')
                     $exitCode = 1
                 }
             } else {
                 Remove-AiqsEnvSecrets
-                Write-Host 'Administrator rights are still unavailable after the UAC handoff; setup will not continue.'
+                Write-Host (Get-AiqsText 'top.still_not_admin')
                 $exitCode = 1
             }
         }
@@ -3287,24 +4017,24 @@ try {
     if (-not $handoff) {
         Remove-AiqsEnvSecrets
 
-        $state = New-AiqsState
+        $state = New-AiqsState -JoinMode $joinMode
 
         if ($isDryRun -or $isNonInteractive) {
             try {
-                $worker = Start-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $tsAuthKey -DryRun $isDryRun -NonInteractive $isNonInteractive -AlreadyCheckedAdmin $false
+                $worker = Start-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $effectiveTsAuthKey -JoinMode $joinMode -Secrets $allSecrets -Strings $script:aiqsUiStrings -DryRun $isDryRun -NonInteractive $isNonInteractive -AlreadyCheckedAdmin $false
             } catch {
                 $worker = $null
-                Invoke-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $tsAuthKey -DryRun $isDryRun -NonInteractive $isNonInteractive -AlreadyCheckedAdmin $false
+                Invoke-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $effectiveTsAuthKey -DryRun $isDryRun -NonInteractive $isNonInteractive -AlreadyCheckedAdmin $false -JoinMode $joinMode -Secrets $allSecrets -Strings $script:aiqsUiStrings
             }
 
             $printSecrets = @()
             if (-not $isDryRun) {
-                $printSecrets = @($apiKey, $tsAuthKey)
+                $printSecrets = $allSecrets
             }
             $finalSnapshot = Invoke-AiqsNonInteractiveSetup -State $state -Worker $worker -Secrets $printSecrets
 
             if ($isDryRun) {
-                Write-Host 'Dry run complete. No changes were made.'
+                Write-Host (Get-AiqsText 'top.dryrun_complete')
                 $exitCode = 0
             } else {
                 $requiredOk = $true
@@ -3314,36 +4044,28 @@ try {
                     }
                 }
                 if ([bool]$finalSnapshot.success -and $requiredOk) {
-                    Write-Host 'Setup succeeded.'
+                    Write-Host (Get-AiqsText 'top.setup_succeeded')
                     $exitCode = 0
                 } else {
-                    Write-Host 'Setup failed. One or more required steps did not complete.'
+                    Write-Host (Get-AiqsText 'top.setup_failed')
                     $exitCode = 1
                 }
             }
         } else {
             try {
-                $worker = Start-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $tsAuthKey -DryRun $false -NonInteractive $false -AlreadyCheckedAdmin $true
+                $worker = Start-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $effectiveTsAuthKey -JoinMode $joinMode -Secrets $allSecrets -Strings $script:aiqsUiStrings -DryRun $false -NonInteractive $false -AlreadyCheckedAdmin $true
             } catch {
                 $worker = $null
-                Write-Host 'Background setup runspace could not start; running setup synchronously before chat.'
-                Invoke-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $tsAuthKey -DryRun $false -NonInteractive $false -AlreadyCheckedAdmin $true
+                Write-Host (Get-AiqsText 'top.runspace_fallback')
+                Invoke-AiqsSetupWorker -State $state -ApiKey $apiKey -TsAuthKey $effectiveTsAuthKey -DryRun $false -NonInteractive $false -AlreadyCheckedAdmin $true -JoinMode $joinMode -Secrets $allSecrets -Strings $script:aiqsUiStrings
             }
 
-            try {
-                $utf8 = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList @($false)
-                if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
-                    [Console]::InputEncoding = $utf8
-                    [Console]::OutputEncoding = $utf8
-                }
-            } catch {
-            }
             try {
                 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             } catch {
             }
 
-            $context = New-AiqsChatContext -State $state -Worker $worker -ApiKey $apiKey -TsAuthKey $tsAuthKey
+            $context = New-AiqsChatContext -State $state -Worker $worker -ApiKey $apiKey -TsAuthKey $effectiveTsAuthKey -Secrets $allSecrets
             if (Test-AiqsCanUseSplit) {
                 $convertToLinear = Invoke-AiqsSplitChat -Context $context
                 if ($convertToLinear -and -not [bool]$context['ExitRequested']) {
@@ -3356,17 +4078,18 @@ try {
         }
     }
 } catch {
-    $safeError = Get-AiqsRedactedText -Text $_.Exception.Message -Secrets @($apiKey, $tsAuthKey)
-    Write-Host ('AI Quick Start failed: ' + $safeError)
+    $safeError = Get-AiqsRedactedText -Text $_.Exception.Message -Secrets $allSecrets
+    Write-Host ((Get-AiqsText 'top.fatal') -f $safeError)
     $exitCode = 1
 } finally {
-    Stop-AiqsWorker -Worker $worker -Secrets @($apiKey, $tsAuthKey)
-    Scrub-AiqsHistoryFile -Secrets @($apiKey, $tsAuthKey)
+    Stop-AiqsWorker -Worker $worker -Secrets $allSecrets
+    Scrub-AiqsHistoryFile -Secrets $allSecrets
     Remove-AiqsEnvSecrets
     if ($null -ne $context) {
         try {
             $context['ApiKey'] = $null
             $context['TsAuthKey'] = $null
+            $context['Secrets'] = @()
             $context['History'].Clear()
             $context['Display'].Clear()
             $context['InputBuffer'].Length = 0
@@ -3374,14 +4097,22 @@ try {
         }
     }
     $apiKey = $null
-    $tsAuthKey = $null
+    $tsAuthKeyLegacy = $null
+    $tsAuthKeyLong = $null
+    $tsAuthKeyTemp = $null
+    $effectiveTsAuthKey = $null
+    $allSecrets = $null
     $context = $null
     $innerScript = $null
     $innerLines = $null
     $encodedCommand = $null
     $launchArguments = $null
     $escapedApiKey = $null
-    $escapedTsAuthKey = $null
+    $escapedTsAuthKeyLegacy = $null
+    $escapedTsAuthKeyLong = $null
+    $escapedTsAuthKeyTemp = $null
+    $escapedJoinMode = $null
+    $escapedHostnameSuffix = $null
     $worker = $null
 }
 

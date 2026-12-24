@@ -13,10 +13,22 @@ jobs:
   verify:
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: long
+          - mode: temp
+    env:
+      AIQS_JOIN_MODE: ${{ matrix.mode }}
+      AIQS_HOSTNAME_SUFFIX: ${{ matrix.mode }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # setup.ps1 stays ASCII-only: Windows PowerShell 5.1 Invoke-Expression does
+      # not strip a leading UTF-8 BOM from irm | iex strings, so Chinese UI text
+      # is decoded from UTF-8 base64 at runtime instead.
       - name: Static checks
         shell: powershell
         run: |
@@ -32,9 +44,12 @@ jobs:
           }
 
           $bytes = [System.IO.File]::ReadAllBytes($setupPath)
+          if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+              throw 'setup.ps1 must not start with a UTF-8 BOM: Windows PowerShell 5.1 irm | iex does not strip it.'
+          }
           foreach ($byte in $bytes) {
               if ($byte -gt 127) {
-                  throw 'setup.ps1 must be ASCII-only.'
+                  throw 'setup.ps1 must be ASCII-only; Chinese UI strings are decoded from UTF-8 base64 at runtime.'
               }
           }
 
@@ -56,28 +71,98 @@ jobs:
         shell: powershell
         env:
           AIQS_DRYRUN: '1'
-          AIQS_API_KEY: dummy-ci-key
+          AIQS_API_KEY: ${{ secrets.AIQS_API_KEY }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
+          $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
           $code = $LASTEXITCODE
+          $text = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          foreach ($secretValue in @($env:AIQS_API_KEY)) {
+              if (-not [string]::IsNullOrEmpty($secretValue) -and $text.IndexOf($secretValue, [System.StringComparison]::Ordinal) -ge 0) {
+                  throw 'Dry run output contained a secret value; output withheld.'
+              }
+          }
+          $output | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) {
               throw "Dry run failed with exit code $code"
           }
+
+          $modeLabel = Get-UiText '6ZW/5pyf5Yqg5YWl'
+          $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='
+          if ($env:AIQS_JOIN_MODE -eq 'temp') {
+              $modeLabel = Get-UiText '5Li05pe25Yqg5YWl'
+              $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8muS4tOaXtuWKoOWFpeOAgg=='
+          }
+          $expected = @(
+              (Get-UiText '6K+V6L+Q6KGM'),
+              (Get-UiText '6K+V6L+Q6KGM5a6M5oiQ'),
+              $canonical,
+              $modeLabel,
+              (Get-UiText '5a6J6KOFIFRhaWxzY2FsZQ==')
+          )
+          foreach ($item in $expected) {
+              if ($text.IndexOf($item, [System.StringComparison]::Ordinal) -lt 0) {
+                  throw "Dry run output did not contain expected text: $item"
+              }
+          }
+          Write-Host "Dry run assertions passed for $modeLabel."
 
       - name: Real setup run 1
         shell: powershell
         env:
           AIQS_NONINTERACTIVE: '1'
-          AIQS_API_KEY: dummy-ci-key
-          AIQS_TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          AIQS_API_KEY: ${{ secrets.AIQS_API_KEY }}
+          AIQS_TS_AUTHKEY_LONG: ${{ matrix.mode == 'long' && secrets.TS_AUTHKEY_LONG || '' }}
+          AIQS_TS_AUTHKEY_TEMP: ${{ matrix.mode == 'temp' && secrets.TS_AUTHKEY || '' }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
+          $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
           $code = $LASTEXITCODE
+          $text = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          foreach ($secretValue in @($env:AIQS_API_KEY, $env:AIQS_TS_AUTHKEY_LONG, $env:AIQS_TS_AUTHKEY_TEMP)) {
+              if (-not [string]::IsNullOrEmpty($secretValue) -and $text.IndexOf($secretValue, [System.StringComparison]::Ordinal) -ge 0) {
+                  throw 'Real setup run 1 output contained a secret value; output withheld.'
+              }
+          }
+          $output | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) {
               throw "Real setup run 1 failed with exit code $code"
           }
+
+          $modeLabel = Get-UiText '6ZW/5pyf5Yqg5YWl'
+          $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='
+          $joinStep = Get-UiText '5Yqg5YWlIHRhaWxuZXTvvIjplb/mnJ/liqDlhaXvvIk='
+          if ($env:AIQS_JOIN_MODE -eq 'temp') {
+              $modeLabel = Get-UiText '5Li05pe25Yqg5YWl'
+              $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8muS4tOaXtuWKoOWFpeOAgg=='
+              $joinStep = Get-UiText '5Yqg5YWlIHRhaWxuZXTvvIjkuLTml7bliqDlhaXvvIk='
+          }
+          $expected = @(
+              $canonical,
+              $joinStep,
+              (Get-UiText '5a6J6KOFIFRhaWxzY2FsZQ=='),
+              (Get-UiText '5a6J6KOF5oiW5ZCv5YqoIE9wZW5TU0ggU2VydmVy'),
+              (Get-UiText '5re75YqgIE11c2UgU1NIIOWFrOmSpQ=='),
+              (Get-UiText '6L+e5o6l5pGY6KaB')
+          )
+          foreach ($item in $expected) {
+              if ($text.IndexOf($item, [System.StringComparison]::Ordinal) -lt 0) {
+                  throw "Real setup run 1 output did not contain expected text: $item"
+              }
+          }
+          Write-Host "Real setup run 1 assertions passed for $modeLabel."
 
       - name: Assert setup state (run 1)
         shell: powershell
@@ -200,23 +285,50 @@ jobs:
         shell: powershell
         env:
           AIQS_NONINTERACTIVE: '1'
-          AIQS_API_KEY: dummy-ci-key
-          AIQS_TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          AIQS_API_KEY: ${{ secrets.AIQS_API_KEY }}
+          AIQS_TS_AUTHKEY_LONG: ${{ matrix.mode == 'long' && secrets.TS_AUTHKEY_LONG || '' }}
+          AIQS_TS_AUTHKEY_TEMP: ${{ matrix.mode == 'temp' && secrets.TS_AUTHKEY || '' }}
         run: |
           $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
           $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
           $code = $LASTEXITCODE
+          $text = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          foreach ($secretValue in @($env:AIQS_API_KEY, $env:AIQS_TS_AUTHKEY_LONG, $env:AIQS_TS_AUTHKEY_TEMP)) {
+              if (-not [string]::IsNullOrEmpty($secretValue) -and $text.IndexOf($secretValue, [System.StringComparison]::Ordinal) -ge 0) {
+                  throw 'Idempotent setup run 2 output contained a secret value; output withheld.'
+              }
+          }
           $output | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) {
               throw "Idempotent setup run 2 failed with exit code $code"
           }
-          $text = ($output | Out-String)
-          if ($text -notmatch 'Already connected') {
-              throw 'Run 2 did not report an already-connected tailnet.'
+
+          $modeLabel = Get-UiText '6ZW/5pyf5Yqg5YWl'
+          $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='
+          if ($env:AIQS_JOIN_MODE -eq 'temp') {
+              $modeLabel = Get-UiText '5Li05pe25Yqg5YWl'
+              $canonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8muS4tOaXtuWKoOWFpeOAgg=='
           }
-          if ($text -notmatch 'Already present') {
-              throw 'Run 2 did not report the Muse key already present.'
+          $expected = @(
+              (Get-UiText '5bey6L+e5o6l'),
+              (Get-UiText '5L+d55WZ546w5pyJ6L+e5o6l'),
+              (Get-UiText '546w5pyJ6L+e5o6l55qE5a6e6ZmF5Yqg5YWl5pa55byP5pyq55+l'),
+              (Get-UiText '5bey5a2Y5Zyo'),
+              $canonical,
+              $modeLabel
+          )
+          foreach ($item in $expected) {
+              if ($text.IndexOf($item, [System.StringComparison]::Ordinal) -lt 0) {
+                  throw "Idempotent setup run 2 output did not contain expected text: $item"
+              }
           }
+          Write-Host "Idempotent setup run 2 assertions passed for $modeLabel."
 
       - name: Assert setup state (run 2)
         shell: powershell
@@ -334,3 +446,290 @@ jobs:
           }
 
           Write-Host "Verified again: Tailscale $firstVersionLine; IP $ipv4; sshd Running/$($sshdWmi.StartMode); TCP 22 listening; Muse key count $keyCount."
+
+      - name: Chat test (real API)
+        if: matrix.mode == 'long'
+        shell: powershell
+        timeout-minutes: 5
+        env:
+          AIQS_API_KEY: ${{ secrets.AIQS_API_KEY }}
+          AIQS_TS_AUTHKEY_LONG: ${{ secrets.TS_AUTHKEY_LONG }}
+          AIQS_JOIN_MODE: long
+          AIQS_CHAT_INPUT_FILE: ${{ github.workspace }}\chat-input.txt
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:AIQS_API_KEY)) {
+              throw 'AIQS_API_KEY secret is not configured.'
+          }
+          [Environment]::SetEnvironmentVariable('AIQS_NONINTERACTIVE', $null, 'Process')
+          [Environment]::SetEnvironmentVariable('AIQS_DRYRUN', $null, 'Process')
+
+          $inputLines = @(
+              (Get-UiText '6K+36K6w5L2P6L+Z5Liq5pqX5Y+377yaQkxVRVdIQUxFNDLjgILlj6rlm57lpI3vvJrorrDkvY/kuoY='),
+              (Get-UiText '5oiR5Yia5omN6K6p5L2g6K6w5L2P55qE5pqX5Y+35piv5LuA5LmI77yf5Y+q5Zue5aSN5pqX5Y+35pys6Lqr44CC'),
+              '/steps',
+              '/exit'
+          )
+          $inputPath = Join-Path $PWD 'chat-input.txt'
+          [System.IO.File]::WriteAllText($inputPath, (($inputLines -join "`n") + "`n"), $utf8)
+          $env:AIQS_CHAT_INPUT_FILE = $inputPath
+
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
+          $code = $LASTEXITCODE
+          $transcript = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          $transcriptPath = Join-Path $PWD 'chat-transcript.txt'
+          foreach ($secretValue in @($env:AIQS_API_KEY, $env:AIQS_TS_AUTHKEY_LONG, $env:AIQS_TS_AUTHKEY_TEMP)) {
+              if (-not [string]::IsNullOrEmpty($secretValue) -and $transcript.IndexOf($secretValue, [System.StringComparison]::Ordinal) -ge 0) {
+                  [System.IO.File]::WriteAllText($transcriptPath, '[transcript withheld: secret leak detected]' + "`n", $utf8)
+                  throw 'Chat transcript contained a secret value; transcript withheld.'
+              }
+          }
+          [System.IO.File]::WriteAllText($transcriptPath, $transcript, $utf8)
+          Write-Host $transcript
+          if ($code -ne 0) {
+              throw "Chat test failed with exit code $code"
+          }
+
+          $youPrefix = Get-UiText '5L2gOiA='
+          $aiPrefix = 'AI: '
+          $segments = [regex]::Split($transcript, '(?m)^' + [regex]::Escape($youPrefix))
+          if ($segments.Length -lt 5) {
+              throw "Expected at least 4 user turns in transcript, found $($segments.Length - 1)."
+          }
+          $turn1 = [string]$segments[1]
+          $turn2 = [string]$segments[2]
+          $stepsSegment = [string]$segments[3]
+          $firstLine = Get-UiText '6K+36K6w5L2P6L+Z5Liq5pqX5Y+377yaQkxVRVdIQUxFNDLjgILlj6rlm57lpI3vvJrorrDkvY/kuoY='
+          $secondLine = Get-UiText '5oiR5Yia5omN6K6p5L2g6K6w5L2P55qE5pqX5Y+35piv5LuA5LmI77yf5Y+q5Zue5aSN5pqX5Y+35pys6Lqr44CC'
+          if ($turn1.IndexOf($firstLine, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Turn 1 Chinese input was not echoed correctly in the transcript.'
+          }
+          if ($turn2.IndexOf($secondLine, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Turn 2 Chinese input was not echoed correctly in the transcript.'
+          }
+          if ($turn1.IndexOf($aiPrefix, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Turn 1 did not contain an AI reply.'
+          }
+          if ($turn2.IndexOf($aiPrefix, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Turn 2 did not contain an AI reply.'
+          }
+          if ($turn2.IndexOf('BLUEWHALE42', [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Turn 2 assistant reply did not recall BLUEWHALE42.'
+          }
+          $chatError = Get-UiText '6IGK5aSp6ZSZ6K+v'
+          if ($transcript.IndexOf($chatError, [System.StringComparison]::Ordinal) -ge 0) {
+              throw 'Transcript contains a chat error.'
+          }
+          $expected = @(
+              (Get-UiText '5Yid5aeL5YyW5q2l6aqk77ya'),
+              (Get-UiText '5a6J6KOFIFRhaWxzY2FsZQ=='),
+              (Get-UiText '5a6J6KOF5oiW5ZCv5YqoIE9wZW5TU0ggU2VydmVy'),
+              (Get-UiText '5L2gOiA='),
+              (Get-UiText '6L6T5YWlIC9oZWxwIOafpeeci+WRveS7pA=='),
+              (Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='),
+              (Get-UiText '5Yqg5YWlIHRhaWxuZXTvvIjplb/mnJ/liqDlhaXvvIk='),
+              (Get-UiText '6L+e5o6l5pGY6KaB')
+          )
+          foreach ($item in $expected) {
+              if ($transcript.IndexOf($item, [System.StringComparison]::Ordinal) -lt 0) {
+                  throw "Chat transcript did not contain expected Chinese UI text: $item"
+              }
+          }
+          if ($stepsSegment.IndexOf((Get-UiText '5Yid5aeL5YyW5q2l6aqk77ya'), [System.StringComparison]::Ordinal) -lt 0) {
+              throw '/steps output did not contain the Chinese steps header.'
+          }
+          if ($stepsSegment.IndexOf((Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='), [System.StringComparison]::Ordinal) -lt 0) {
+              throw '/steps output did not contain the long-term join mode.'
+          }
+
+          $badMarkers = @(
+              ([string][char]0xFFFD),
+              ([string][char]0x00C3),
+              ([string][char]0x00C2),
+              (Get-UiText 'w6Ligqw='),
+              (Get-UiText 'w6/Cv8K9'),
+              (Get-UiText 'w6XCpQ=='),
+              (Get-UiText 'w6bCrQ=='),
+              (Get-UiText 'w6fCs8K7'),
+              (Get-UiText 'w6jCow=='),
+              (Get-UiText '6Y2S5r+G'),
+              (Get-UiText '54C55aSO'),
+              (Get-UiText '6ZeA5oyO'),
+              (Get-UiText '5p2p54K05bi0'),
+              (Get-UiText '5aed44Op')
+          )
+          foreach ($marker in $badMarkers) {
+              if ($transcript.IndexOf($marker, [System.StringComparison]::Ordinal) -ge 0) {
+                  throw ("Transcript contains a mojibake marker: U+" + ([int][char]($marker[0])).ToString('X4'))
+              }
+          }
+          if ($transcript -match '\?{3,}') {
+              throw 'Transcript contains a run of question marks (possible encoding loss).'
+          }
+
+          Write-Host 'Chat transcript assertions passed.'
+
+      - name: Upload chat transcript
+        if: ${{ always() && matrix.mode == 'long' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-transcript
+          path: chat-transcript.txt
+          if-no-files-found: warn
+
+      - name: irm | iex simulation (dry run)
+        if: matrix.mode == 'long'
+        shell: powershell
+        env:
+          AIQS_DRYRUN: '1'
+          AIQS_JOIN_MODE: ''
+          AIQS_TS_AUTHKEY_LONG: ''
+          AIQS_TS_AUTHKEY_TEMP: ''
+          AIQS_CHAT_INPUT_FILE: ''
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
+          [Environment]::SetEnvironmentVariable('AIQS_JOIN_MODE', $null, 'Process')
+          [Environment]::SetEnvironmentVariable('AIQS_TS_AUTHKEY_LONG', $null, 'Process')
+          [Environment]::SetEnvironmentVariable('AIQS_TS_AUTHKEY_TEMP', $null, 'Process')
+          [Environment]::SetEnvironmentVariable('AIQS_CHAT_INPUT_FILE', $null, 'Process')
+
+          $simPath = Join-Path $PWD 'sim-irm-iex.ps1'
+          $simScript = @'
+          $ErrorActionPreference = 'Stop'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          $bytes = [System.IO.File]::ReadAllBytes((Join-Path $PWD 'setup.ps1'))
+          if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+              throw 'setup.ps1 has a UTF-8 BOM; Windows PowerShell 5.1 irm | iex would break.'
+          }
+          $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+          $tokens = $null
+          $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$parseErrors)
+          if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Host $_.Message }
+              throw 'Invoke-Expression string failed to parse.'
+          }
+          Invoke-Expression $text
+          '@
+          [System.IO.File]::WriteAllText($simPath, $simScript, $utf8)
+
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $simPath 2>&1
+          $code = $LASTEXITCODE
+          $text = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+              throw "irm | iex simulation failed with exit code $code"
+          }
+
+          $expected = @(
+              (Get-UiText '6K+V6L+Q6KGM'),
+              (Get-UiText '6K+V6L+Q6KGM5a6M5oiQ'),
+              (Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='),
+              (Get-UiText '5a6J6KOFIFRhaWxzY2FsZQ==')
+          )
+          foreach ($item in $expected) {
+              if ($text.IndexOf($item, [System.StringComparison]::Ordinal) -lt 0) {
+                  throw "irm | iex simulation output missing expected text: $item"
+              }
+          }
+          if ($text.IndexOf((Get-UiText '6K+36YCJ5oup5Yqg5YWlIFRhaWxzY2FsZSDnmoTmlrnlvI/vvJo='), [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'irm | iex dry-run simulation did not show the join mode menu.'
+          }
+          Write-Host 'irm | iex simulation assertions passed.'
+
+      - name: Join mode menu tests (dry run)
+        if: matrix.mode == 'long'
+        shell: powershell
+        env:
+          AIQS_JOIN_MODE: ''
+          AIQS_CHAT_INPUT_FILE: ''
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList @($false)
+          try { [Console]::OutputEncoding = $utf8 } catch { }
+          function Get-UiText([string]$encoded) {
+              return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($encoded))
+          }
+
+          function Invoke-DryRunWithInput([string]$name, [string]$content, [string]$joinModeOverride) {
+              $inputPath = Join-Path $PWD ("menu-input-" + $name + ".txt")
+              $outputPath = Join-Path $PWD ("menu-output-" + $name + ".txt")
+              [System.IO.File]::WriteAllText($inputPath, $content, $utf8)
+              $env:AIQS_DRYRUN = '1'
+              if ([string]::IsNullOrEmpty($joinModeOverride)) {
+                  [Environment]::SetEnvironmentVariable('AIQS_JOIN_MODE', $null, 'Process')
+              } else {
+                  $env:AIQS_JOIN_MODE = $joinModeOverride
+              }
+              $env:AIQS_CHAT_INPUT_FILE = $inputPath
+              [Environment]::SetEnvironmentVariable('AIQS_NONINTERACTIVE', $null, 'Process')
+              $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
+              $code = $LASTEXITCODE
+              $text = (@($output) | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+              [System.IO.File]::WriteAllText($outputPath, $text, $utf8)
+              $output | ForEach-Object { Write-Host $_ }
+              if ($code -ne 0) {
+                  throw "Menu dry-run '$name' failed with exit code $code"
+              }
+              return $text
+          }
+
+          $menuTitle = Get-UiText '6K+36YCJ5oup5Yqg5YWlIFRhaWxzY2FsZSDnmoTmlrnlvI/vvJo='
+          $prompt = Get-UiText '6K+36L6T5YWlIDEg5oiWIDLvvIznm7TmjqXlm57ovabpgInmi6nplb/mnJ/liqDlhaXvvJo='
+          $longCanonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8mumVv+acn+WKoOWFpeOAgg=='
+          $tempCanonical = Get-UiText 'VGFpbHNjYWxlIOWKoOWFpeaWueW8j++8muS4tOaXtuWKoOWFpeOAgg=='
+          $maxInvalid = Get-UiText '6L+e57ut6L6T5YWl5peg5pWI77yM5bey6buY6K6k6YCJ5oup6ZW/5pyf5Yqg5YWl44CC'
+
+          $text = [string](Invoke-DryRunWithInput 'enter' "`n" '')
+          if ($text.IndexOf($menuTitle, [System.StringComparison]::Ordinal) -lt 0 -or $text.IndexOf($prompt, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Enter/default test: menu was not shown.'
+          }
+          if ($text.IndexOf($longCanonical, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Enter/default test: default long-term mode was not selected.'
+          }
+          if ($text.IndexOf((Get-UiText '5pyq6K+75Y+W5Yiw6L6T5YWl77yM6buY6K6k6YCJ5oup6ZW/5pyf5Yqg5YWl44CC'), [System.StringComparison]::Ordinal) -ge 0) {
+              throw 'Enter/default test: blank line was treated as EOF instead of Enter.'
+          }
+          Write-Host 'Menu test entered: default long-term passed.'
+
+          $text = [string](Invoke-DryRunWithInput 'temp' "2`n" '')
+          if ($text.IndexOf($menuTitle, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Input 2 test: menu was not shown.'
+          }
+          if ($text.IndexOf($tempCanonical, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Input 2 test: temporary mode was not selected.'
+          }
+          Write-Host 'Menu test input 2: temporary mode passed.'
+
+          $text = [string](Invoke-DryRunWithInput 'invalid' "x`nx`nx`n" '')
+          if ($text.IndexOf($maxInvalid, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Invalid input test: max-3 default notice was missing.'
+          }
+          if ($text.IndexOf($longCanonical, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Invalid input test: default long-term mode was not selected.'
+          }
+          Write-Host 'Menu test invalid x3: default long-term passed.'
+
+          $text = [string](Invoke-DryRunWithInput 'preset' '' 'temp')
+          if ($text.IndexOf($tempCanonical, [System.StringComparison]::Ordinal) -lt 0) {
+              throw 'Preset test: temporary mode was not selected.'
+          }
+          if ($text.IndexOf($prompt, [System.StringComparison]::Ordinal) -ge 0) {
+              throw 'Preset test: menu prompt should be skipped when AIQS_JOIN_MODE is set.'
+          }
+          Write-Host 'Menu test preset AIQS_JOIN_MODE=temp: menu skipped passed.'
+
+          Write-Host 'Join mode menu tests passed.'
