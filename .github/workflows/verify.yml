@@ -1,0 +1,336 @@
+name: Verify Windows Setup
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Static checks
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setupPath = Join-Path $PWD 'setup.ps1'
+
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile($setupPath, [ref]$tokens, [ref]$errors)
+          if ($null -ne $errors -and $errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Host $_.Message }
+              throw 'setup.ps1 does not parse.'
+          }
+
+          $bytes = [System.IO.File]::ReadAllBytes($setupPath)
+          foreach ($byte in $bytes) {
+              if ($byte -gt 127) {
+                  throw 'setup.ps1 must be ASCII-only.'
+              }
+          }
+
+          $text = [System.IO.File]::ReadAllText($setupPath, [System.Text.Encoding]::UTF8)
+          $forbiddenPatterns = @(
+              ('win' + 'get'),
+              ('--auth' + 'key'),
+              ('run_' + 'powershell')
+          )
+          foreach ($pattern in $forbiddenPatterns) {
+              if ($text.IndexOf($pattern, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                  throw 'setup.ps1 contains a forbidden pattern.'
+              }
+          }
+
+          Write-Host 'Static checks passed.'
+
+      - name: Dry run
+        shell: powershell
+        env:
+          AIQS_DRYRUN: '1'
+          AIQS_API_KEY: dummy-ci-key
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+              throw "Dry run failed with exit code $code"
+          }
+
+      - name: Real setup run 1
+        shell: powershell
+        env:
+          AIQS_NONINTERACTIVE: '1'
+          AIQS_API_KEY: dummy-ci-key
+          AIQS_TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+              throw "Real setup run 1 failed with exit code $code"
+          }
+
+      - name: Assert setup state (run 1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Find-TailscalePath {
+              $command = Get-Command tailscale -ErrorAction SilentlyContinue
+              if ($null -ne $command -and -not [string]::IsNullOrWhiteSpace([string]$command.Path)) {
+                  if (Test-Path -LiteralPath ([string]$command.Path) -PathType Leaf) {
+                      return [string]$command.Path
+                  }
+              }
+              $candidates = @()
+              if (-not [string]::IsNullOrWhiteSpace([string]$env:ProgramFiles)) {
+                  $candidates += Join-Path ([string]$env:ProgramFiles) 'Tailscale\tailscale.exe'
+              }
+              $programFilesX86 = [string]${env:ProgramFiles(x86)}
+              if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
+                  $candidates += Join-Path $programFilesX86 'Tailscale\tailscale.exe'
+              }
+              foreach ($candidate in $candidates) {
+                  if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                      return $candidate
+                  }
+              }
+              return $null
+          }
+
+          $tailscale = Find-TailscalePath
+          if ([string]::IsNullOrWhiteSpace($tailscale)) {
+              throw 'tailscale.exe was not found.'
+          }
+
+          $versionOutput = & $tailscale version 2>&1
+          $versionCode = $LASTEXITCODE
+          if ($versionCode -ne 0) {
+              throw "tailscale version failed with exit code $versionCode"
+          }
+          $versionText = ($versionOutput | Out-String).Trim()
+          if ([string]::IsNullOrWhiteSpace($versionText)) {
+              throw 'tailscale version returned no output.'
+          }
+          $firstVersionLine = ([regex]::Split($versionText, "\r\n|\n|\r") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+
+          $statusJson = (& $tailscale status --json 2>$null | Out-String)
+          $statusCode = $LASTEXITCODE
+          if ($statusCode -ne 0) {
+              throw "tailscale status failed with exit code $statusCode"
+          }
+          $status = $statusJson | ConvertFrom-Json
+          if ([string]$status.BackendState -ne 'Running') {
+              throw "Tailscale BackendState is '$($status.BackendState)', expected Running."
+          }
+
+          $ipv4 = $null
+          foreach ($address in @($status.Self.TailscaleIPs)) {
+              $value = [string]$address
+              if ($value -match '^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.(?:[0-9]{1,3})\.(?:[0-9]{1,3})$') {
+                  $ipv4 = $value
+                  break
+              }
+          }
+          if ([string]::IsNullOrWhiteSpace($ipv4)) {
+              throw 'No Tailscale 100.64.0.0/10 IPv4 address was found in Self.TailscaleIPs.'
+          }
+
+          $sshd = Get-Service -Name sshd -ErrorAction Stop
+          if ([string]$sshd.Status -ne 'Running') {
+              throw "sshd is '$($sshd.Status)', expected Running."
+          }
+          $sshdWmi = Get-CimInstance -ClassName Win32_Service -Filter "Name='sshd'"
+          if ([string]$sshdWmi.StartMode -notin @('Auto', 'Automatic')) {
+              throw "sshd StartMode is '$($sshdWmi.StartMode)', expected Auto."
+          }
+
+          $listening = $false
+          try {
+              $connections = Get-NetTCPConnection -State Listen -LocalPort 22 -ErrorAction Stop
+              if ($null -ne $connections -and @($connections).Count -gt 0) {
+                  $listening = $true
+              }
+          } catch {
+          }
+          if (-not $listening) {
+              $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+              foreach ($endpoint in $listeners) {
+                  if ($endpoint.Port -eq 22) {
+                      $listening = $true
+                      break
+                  }
+              }
+          }
+          if (-not $listening) {
+              throw 'TCP 22 is not listening.'
+          }
+
+          $keyPath = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) {
+              throw 'administrators_authorized_keys does not exist.'
+          }
+          $keyBody = 'AAAAC3NzaC1lZDI1NTE5AAAAIMj527RYGI1iVIgwGQh2ScjtllP1KAbTICc3uREvh8I9'
+          $keyPattern = '(^|\s)ssh-ed25519\s+' + [regex]::Escape($keyBody) + '(?=\s|$)'
+          $keyText = [System.IO.File]::ReadAllText($keyPath, [System.Text.Encoding]::UTF8)
+          $keyCount = 0
+          foreach ($line in [regex]::Split($keyText, "\r\n|\n|\r")) {
+              $trimmed = $line.Trim()
+              if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) {
+                  continue
+              }
+              $keyCount += [regex]::Matches($trimmed, $keyPattern).Count
+          }
+          if ($keyCount -ne 1) {
+              throw "Expected Muse key exactly once, found $keyCount."
+          }
+
+          Write-Host "Verified: Tailscale $firstVersionLine; IP $ipv4; sshd Running/$($sshdWmi.StartMode); TCP 22 listening; Muse key count $keyCount."
+
+      - name: Idempotent setup run 2
+        shell: powershell
+        env:
+          AIQS_NONINTERACTIVE: '1'
+          AIQS_API_KEY: dummy-ci-key
+          AIQS_TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 2>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+              throw "Idempotent setup run 2 failed with exit code $code"
+          }
+          $text = ($output | Out-String)
+          if ($text -notmatch 'Already connected') {
+              throw 'Run 2 did not report an already-connected tailnet.'
+          }
+          if ($text -notmatch 'Already present') {
+              throw 'Run 2 did not report the Muse key already present.'
+          }
+
+      - name: Assert setup state (run 2)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Find-TailscalePath {
+              $command = Get-Command tailscale -ErrorAction SilentlyContinue
+              if ($null -ne $command -and -not [string]::IsNullOrWhiteSpace([string]$command.Path)) {
+                  if (Test-Path -LiteralPath ([string]$command.Path) -PathType Leaf) {
+                      return [string]$command.Path
+                  }
+              }
+              $candidates = @()
+              if (-not [string]::IsNullOrWhiteSpace([string]$env:ProgramFiles)) {
+                  $candidates += Join-Path ([string]$env:ProgramFiles) 'Tailscale\tailscale.exe'
+              }
+              $programFilesX86 = [string]${env:ProgramFiles(x86)}
+              if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
+                  $candidates += Join-Path $programFilesX86 'Tailscale\tailscale.exe'
+              }
+              foreach ($candidate in $candidates) {
+                  if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                      return $candidate
+                  }
+              }
+              return $null
+          }
+
+          $tailscale = Find-TailscalePath
+          if ([string]::IsNullOrWhiteSpace($tailscale)) {
+              throw 'tailscale.exe was not found.'
+          }
+
+          $versionOutput = & $tailscale version 2>&1
+          $versionCode = $LASTEXITCODE
+          if ($versionCode -ne 0) {
+              throw "tailscale version failed with exit code $versionCode"
+          }
+          $versionText = ($versionOutput | Out-String).Trim()
+          if ([string]::IsNullOrWhiteSpace($versionText)) {
+              throw 'tailscale version returned no output.'
+          }
+          $firstVersionLine = ([regex]::Split($versionText, "\r\n|\n|\r") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+
+          $statusJson = (& $tailscale status --json 2>$null | Out-String)
+          $statusCode = $LASTEXITCODE
+          if ($statusCode -ne 0) {
+              throw "tailscale status failed with exit code $statusCode"
+          }
+          $status = $statusJson | ConvertFrom-Json
+          if ([string]$status.BackendState -ne 'Running') {
+              throw "Tailscale BackendState is '$($status.BackendState)', expected Running."
+          }
+
+          $ipv4 = $null
+          foreach ($address in @($status.Self.TailscaleIPs)) {
+              $value = [string]$address
+              if ($value -match '^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.(?:[0-9]{1,3})\.(?:[0-9]{1,3})$') {
+                  $ipv4 = $value
+                  break
+              }
+          }
+          if ([string]::IsNullOrWhiteSpace($ipv4)) {
+              throw 'No Tailscale 100.64.0.0/10 IPv4 address was found in Self.TailscaleIPs.'
+          }
+
+          $sshd = Get-Service -Name sshd -ErrorAction Stop
+          if ([string]$sshd.Status -ne 'Running') {
+              throw "sshd is '$($sshd.Status)', expected Running."
+          }
+          $sshdWmi = Get-CimInstance -ClassName Win32_Service -Filter "Name='sshd'"
+          if ([string]$sshdWmi.StartMode -notin @('Auto', 'Automatic')) {
+              throw "sshd StartMode is '$($sshdWmi.StartMode)', expected Auto."
+          }
+
+          $listening = $false
+          try {
+              $connections = Get-NetTCPConnection -State Listen -LocalPort 22 -ErrorAction Stop
+              if ($null -ne $connections -and @($connections).Count -gt 0) {
+                  $listening = $true
+              }
+          } catch {
+          }
+          if (-not $listening) {
+              $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+              foreach ($endpoint in $listeners) {
+                  if ($endpoint.Port -eq 22) {
+                      $listening = $true
+                      break
+                  }
+              }
+          }
+          if (-not $listening) {
+              throw 'TCP 22 is not listening.'
+          }
+
+          $keyPath = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) {
+              throw 'administrators_authorized_keys does not exist.'
+          }
+          $keyBody = 'AAAAC3NzaC1lZDI1NTE5AAAAIMj527RYGI1iVIgwGQh2ScjtllP1KAbTICc3uREvh8I9'
+          $keyPattern = '(^|\s)ssh-ed25519\s+' + [regex]::Escape($keyBody) + '(?=\s|$)'
+          $keyText = [System.IO.File]::ReadAllText($keyPath, [System.Text.Encoding]::UTF8)
+          $keyCount = 0
+          foreach ($line in [regex]::Split($keyText, "\r\n|\n|\r")) {
+              $trimmed = $line.Trim()
+              if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) {
+                  continue
+              }
+              $keyCount += [regex]::Matches($trimmed, $keyPattern).Count
+          }
+          if ($keyCount -ne 1) {
+              throw "Expected Muse key exactly once, found $keyCount."
+          }
+
+          Write-Host "Verified again: Tailscale $firstVersionLine; IP $ipv4; sshd Running/$($sshdWmi.StartMode); TCP 22 listening; Muse key count $keyCount."
